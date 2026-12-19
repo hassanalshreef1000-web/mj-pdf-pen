@@ -72,6 +72,10 @@
     {
       "file": "embedded-cmap-unicode-and-wmode.patch",
       "sha256": "e3df8eff02e5686048cf10d7e2b96d774fe5f97ad81a2aeabc69bf06e966769b"
+    },
+    {
+      "file": "image-decode-resolution.patch",
+      "sha256": "8ea99a3a7396259b663e35dc72d5ab9fe07d0d582c29e95795389258415eaa62"
     }
   ]
 }
