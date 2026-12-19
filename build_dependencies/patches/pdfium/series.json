@@ -75,7 +75,7 @@
     },
     {
       "file": "image-decode-resolution.patch",
-      "sha256": "29fd4cb59444809718a27bcb72db66be3149f24ceb641585f2aed584a88e5df7"
+      "sha256": "0fb0fdc08239521d2380ba48e20cc7bfb491431cdf66b9042b607dfd2673a5b6"
     }
   ]
 }

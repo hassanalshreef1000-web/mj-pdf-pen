@@ -1,28 +1,33 @@
 diff --git a/core/fpdfapi/page/cpdf_dib.cpp b/core/fpdfapi/page/cpdf_dib.cpp
-index 792862dec45b0b8f39fb9e7954dcdc1282918653..488770ba502f780a50e38590c29757d7f319209b 100644
+index 792862dec45b0b8f39fb9e7954dcdc1282918653..c67e758cbda15711bf50a691a2b87900ff3d5ffb 100644
 --- a/core/fpdfapi/page/cpdf_dib.cpp
 +++ b/core/fpdfapi/page/cpdf_dib.cpp
-@@ -201,6 +201,19 @@ bool CPDF_DIB::ContinueInternal() {
+@@ -201,6 +201,24 @@ bool CPDF_DIB::ContinueInternal() {
    return true;
  }
  
-+uint8_t CPDF_DIB::ResolutionLevelsForPixelLimit(int width, int height) {
++uint8_t CPDF_DIB::ResolutionLevelsForPixelLimit(int64_t width,
++                                                int64_t height) {
 +  static constexpr int64_t kMaxDecodedPixels = 6144 * 6144;
 +  if (width <= 0 || height <= 0) {
 +    return 0;
 +  }
 +  uint8_t levels = 0;
-+  while (static_cast<int64_t>(width >> levels) * (height >> levels) >
-+         kMaxDecodedPixels) {
++  while (true) {
++    const int64_t level_width = (width + (int64_t{1} << levels) - 1) >> levels;
++    const int64_t level_height =
++        (height + (int64_t{1} << levels) - 1) >> levels;
++    if (level_width <= kMaxDecodedPixels / level_height) {
++      return levels;
++    }
 +    ++levels;
 +  }
-+  return levels;
 +}
 +
  CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
      bool bHasMask,
      const CPDF_Dictionary* pFormResources,
-@@ -668,6 +681,15 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
+@@ -668,10 +686,33 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
        CJPX_Decoder::Create(stream_acc_->GetSpan(),
                             ColorSpaceOptionFromColorSpace(color_space_.Get()),
                             resolution_levels_to_skip, /*strict_mode=*/true);
@@ -38,24 +43,42 @@ index 792862dec45b0b8f39fb9e7954dcdc1282918653..488770ba502f780a50e38590c29757d7
    if (!decoder) {
      return nullptr;
    }
+ 
++  const CJPX_Decoder::JpxImageInfo stream_info = decoder->GetInfo();
++  const uint8_t stream_levels_to_skip =
++      ResolutionLevelsForPixelLimit(stream_info.width, stream_info.height);
++  if (resolution_levels_to_skip < stream_levels_to_skip) {
++    resolution_levels_to_skip = stream_levels_to_skip;
++    decoder = CJPX_Decoder::Create(
++        stream_acc_->GetSpan(),
++        ColorSpaceOptionFromColorSpace(color_space_.Get()),
++        resolution_levels_to_skip, true);
++    if (!decoder) {
++      return nullptr;
++    }
++  }
++
+   SetWidth(GetWidth() >> resolution_levels_to_skip);
+   SetHeight(GetHeight() >> resolution_levels_to_skip);
+ 
 diff --git a/core/fpdfapi/page/cpdf_dib.h b/core/fpdfapi/page/cpdf_dib.h
-index 2b6b69ca662172edc948c711ee6e2514164d6113..fc86f4a06acbb8839e743c34b95d58be9fffe854 100644
+index 2b6b69ca662172edc948c711ee6e2514164d6113..ccd480159f67fe54d6465f4b439a9d476d78a3b2 100644
 --- a/core/fpdfapi/page/cpdf_dib.h
 +++ b/core/fpdfapi/page/cpdf_dib.h
 @@ -47,6 +47,8 @@ class CPDF_DIB final : public CFX_DIBBase {
  
    CONSTRUCT_VIA_MAKE_RETAIN;
  
-+  static uint8_t ResolutionLevelsForPixelLimit(int width, int height);
++  static uint8_t ResolutionLevelsForPixelLimit(int64_t width, int64_t height);
 +
    // CFX_DIBBase:
    pdfium::span<const uint8_t> GetScanline(int line) const override;
    bool SkipToScanline(int line, PauseIndicatorIface* pPause) const override;
 diff --git a/core/fpdfapi/page/cpdf_dib_unittest.cpp b/core/fpdfapi/page/cpdf_dib_unittest.cpp
-index 7f48d946a9489207dce7429be255ea7a5b7f1f3c..84b9a1816d15d0198dd1c8a512c0357bd069dfb1 100644
+index 7f48d946a9489207dce7429be255ea7a5b7f1f3c..0f7697092ff4ab52bc024cecb426e2d8434f3af7 100644
 --- a/core/fpdfapi/page/cpdf_dib_unittest.cpp
 +++ b/core/fpdfapi/page/cpdf_dib_unittest.cpp
-@@ -90,3 +90,14 @@ TEST_F(CPDFDIBTest, DefaultDecode16BitsPerComponent) {
+@@ -90,3 +90,18 @@ TEST_F(CPDFDIBTest, DefaultDecode16BitsPerComponent) {
    EXPECT_THAT(dib->GetScanline(0),
                testing::ElementsAre(0x55, 0x33, 0x11, 0xbb, 0x99, 0x77));
  }
@@ -69,6 +92,10 @@ index 7f48d946a9489207dce7429be255ea7a5b7f1f3c..84b9a1816d15d0198dd1c8a512c0357b
 +  EXPECT_EQ(2, CPDF_DIB::ResolutionLevelsForPixelLimit(20000, 20000));
 +  EXPECT_EQ(5, CPDF_DIB::ResolutionLevelsForPixelLimit(131071, 131071));
 +  EXPECT_EQ(0, CPDF_DIB::ResolutionLevelsForPixelLimit(131071, 1));
++  EXPECT_EQ(2, CPDF_DIB::ResolutionLevelsForPixelLimit(12289, 12289));
++  EXPECT_EQ(1, CPDF_DIB::ResolutionLevelsForPixelLimit(12288, 12288));
++  EXPECT_EQ(20, CPDF_DIB::ResolutionLevelsForPixelLimit(int64_t{1} << 32,
++                                                        int64_t{1} << 32));
 +}
 diff --git a/core/fpdfapi/render/cpdf_imagerenderer.cpp b/core/fpdfapi/render/cpdf_imagerenderer.cpp
 index aa291f04b5d6db3e2722e93287605b6bf15c4c1c..b0bea2d30c1fe7c3e38cdc5d6a6a27ed4b3147c9 100644
