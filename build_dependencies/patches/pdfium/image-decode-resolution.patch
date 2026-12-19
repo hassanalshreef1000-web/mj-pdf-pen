@@ -1,12 +1,34 @@
 diff --git a/core/fpdfapi/page/cpdf_dib.cpp b/core/fpdfapi/page/cpdf_dib.cpp
-index 792862dec45b0b8f39fb9e7954dcdc1282918653..249399a20821726c579a63a16af45ed1aee4e7e8 100644
+index 792862dec45b0b8f39fb9e7954dcdc1282918653..488770ba502f780a50e38590c29757d7f319209b 100644
 --- a/core/fpdfapi/page/cpdf_dib.cpp
 +++ b/core/fpdfapi/page/cpdf_dib.cpp
-@@ -668,6 +668,13 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
+@@ -201,6 +201,19 @@ bool CPDF_DIB::ContinueInternal() {
+   return true;
+ }
+ 
++uint8_t CPDF_DIB::ResolutionLevelsForPixelLimit(int width, int height) {
++  static constexpr int64_t kMaxDecodedPixels = 6144 * 6144;
++  if (width <= 0 || height <= 0) {
++    return 0;
++  }
++  uint8_t levels = 0;
++  while (static_cast<int64_t>(width >> levels) * (height >> levels) >
++         kMaxDecodedPixels) {
++    ++levels;
++  }
++  return levels;
++}
++
+ CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
+     bool bHasMask,
+     const CPDF_Dictionary* pFormResources,
+@@ -668,6 +681,15 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
        CJPX_Decoder::Create(stream_acc_->GetSpan(),
                             ColorSpaceOptionFromColorSpace(color_space_.Get()),
                             resolution_levels_to_skip, /*strict_mode=*/true);
-+  while (!decoder && resolution_levels_to_skip > 0) {
++  const uint8_t min_levels_to_skip =
++      ResolutionLevelsForPixelLimit(GetWidth(), GetHeight());
++  while (!decoder && resolution_levels_to_skip > min_levels_to_skip) {
 +    --resolution_levels_to_skip;
 +    decoder = CJPX_Decoder::Create(
 +        stream_acc_->GetSpan(),
@@ -16,26 +38,43 @@ index 792862dec45b0b8f39fb9e7954dcdc1282918653..249399a20821726c579a63a16af45ed1
    if (!decoder) {
      return nullptr;
    }
-diff --git a/core/fpdfapi/page/cpdf_pageimagecache.cpp b/core/fpdfapi/page/cpdf_pageimagecache.cpp
-index 08fc9fd94e0232cd1b79abb672010af728b93b54..87ad3eb8a84678abc217c79017bf018d46fc93f6 100644
---- a/core/fpdfapi/page/cpdf_pageimagecache.cpp
-+++ b/core/fpdfapi/page/cpdf_pageimagecache.cpp
-@@ -350,6 +350,8 @@ bool CPDF_PageImageCache::Entry::IsCacheValid(
-     return false;
-   }
+diff --git a/core/fpdfapi/page/cpdf_dib.h b/core/fpdfapi/page/cpdf_dib.h
+index 2b6b69ca662172edc948c711ee6e2514164d6113..fc86f4a06acbb8839e743c34b95d58be9fffe854 100644
+--- a/core/fpdfapi/page/cpdf_dib.h
++++ b/core/fpdfapi/page/cpdf_dib.h
+@@ -47,6 +47,8 @@ class CPDF_DIB final : public CFX_DIBBase {
  
--  return (cached_bitmap_->GetWidth() >= max_size_required.width) &&
--         (cached_bitmap_->GetHeight() >= max_size_required.height);
-+  return (cached_bitmap_->GetWidth() >=
-+          std::min(max_size_required.width, image_->GetPixelWidth())) &&
-+         (cached_bitmap_->GetHeight() >=
-+          std::min(max_size_required.height, image_->GetPixelHeight()));
+   CONSTRUCT_VIA_MAKE_RETAIN;
+ 
++  static uint8_t ResolutionLevelsForPixelLimit(int width, int height);
++
+   // CFX_DIBBase:
+   pdfium::span<const uint8_t> GetScanline(int line) const override;
+   bool SkipToScanline(int line, PauseIndicatorIface* pPause) const override;
+diff --git a/core/fpdfapi/page/cpdf_dib_unittest.cpp b/core/fpdfapi/page/cpdf_dib_unittest.cpp
+index 7f48d946a9489207dce7429be255ea7a5b7f1f3c..84b9a1816d15d0198dd1c8a512c0357bd069dfb1 100644
+--- a/core/fpdfapi/page/cpdf_dib_unittest.cpp
++++ b/core/fpdfapi/page/cpdf_dib_unittest.cpp
+@@ -90,3 +90,14 @@ TEST_F(CPDFDIBTest, DefaultDecode16BitsPerComponent) {
+   EXPECT_THAT(dib->GetScanline(0),
+               testing::ElementsAre(0x55, 0x33, 0x11, 0xbb, 0x99, 0x77));
  }
++
++TEST(CPDFDIBResolutionLevelsTest, ResolutionLevelsForPixelLimit) {
++  EXPECT_EQ(0, CPDF_DIB::ResolutionLevelsForPixelLimit(0, 100));
++  EXPECT_EQ(0, CPDF_DIB::ResolutionLevelsForPixelLimit(100, -1));
++  EXPECT_EQ(0, CPDF_DIB::ResolutionLevelsForPixelLimit(4960, 7016));
++  EXPECT_EQ(0, CPDF_DIB::ResolutionLevelsForPixelLimit(6144, 6144));
++  EXPECT_EQ(1, CPDF_DIB::ResolutionLevelsForPixelLimit(6145, 6144));
++  EXPECT_EQ(2, CPDF_DIB::ResolutionLevelsForPixelLimit(20000, 20000));
++  EXPECT_EQ(5, CPDF_DIB::ResolutionLevelsForPixelLimit(131071, 131071));
++  EXPECT_EQ(0, CPDF_DIB::ResolutionLevelsForPixelLimit(131071, 1));
++}
 diff --git a/core/fpdfapi/render/cpdf_imagerenderer.cpp b/core/fpdfapi/render/cpdf_imagerenderer.cpp
-index aa291f04b5d6db3e2722e93287605b6bf15c4c1c..77287f4b4872a90cccfdedf5c42ad515129513e2 100644
+index aa291f04b5d6db3e2722e93287605b6bf15c4c1c..b0bea2d30c1fe7c3e38cdc5d6a6a27ed4b3147c9 100644
 --- a/core/fpdfapi/render/cpdf_imagerenderer.cpp
 +++ b/core/fpdfapi/render/cpdf_imagerenderer.cpp
-@@ -58,6 +58,15 @@ bool IsImageValueTooBig(int val) {
+@@ -58,6 +58,30 @@ bool IsImageValueTooBig(int val) {
    return safe_val.ValueOrDefault(kLimit) >= kLimit;
  }
  
@@ -48,37 +87,68 @@ index aa291f04b5d6db3e2722e93287605b6bf15c4c1c..77287f4b4872a90cccfdedf5c42ad515
 +  return static_cast<int>(std::min(length, kLimit));
 +}
 +
++CFX_Size GetDecodeSize(const CPDF_Image* image, const CFX_Matrix& matrix) {
++  const int side_a = GetImageSideOnDevice(matrix.a, matrix.b);
++  const int side_b = GetImageSideOnDevice(matrix.c, matrix.d);
++  const int width = image ? image->GetPixelWidth() : 0;
++  const int height = image ? image->GetPixelHeight() : 0;
++  if (width <= 0 || height <= 0) {
++    return {side_a, side_b};
++  }
++  int levels = static_cast<int>(
++      log2(std::max(1, std::min(width / side_a, height / side_b))));
++  levels = std::max<int>(levels,
++                         CPDF_DIB::ResolutionLevelsForPixelLimit(width, height));
++  return {std::max(1, width >> levels), std::max(1, height >> levels)};
++}
++
  }  // namespace
  
  CPDF_ImageRenderer::CPDF_ImageRenderer(CPDF_RenderStatus* pStatus)
-@@ -74,8 +83,8 @@ bool CPDF_ImageRenderer::StartLoadDIBBase() {
+@@ -74,8 +98,7 @@ bool CPDF_ImageRenderer::StartLoadDIBBase() {
            image_object_, render_status_->GetContext()->GetPageCache(),
            render_status_->GetFormResource(), render_status_->GetPageResource(),
            render_status_->GetGroupFamily(), render_status_->GetLoadMask(),
 -          {render_status_->GetRenderDevice()->GetWidth(),
 -           render_status_->GetRenderDevice()->GetHeight()})) {
-+          {GetImageSideOnDevice(image_matrix_.a, image_matrix_.b),
-+           GetImageSideOnDevice(image_matrix_.c, image_matrix_.d)})) {
++          GetDecodeSize(image_object_->GetImage().Get(), image_matrix_))) {
      return false;
    }
    mode_ = Mode::kDefault;
 diff --git a/fpdfsdk/fpdf_view_embeddertest.cpp b/fpdfsdk/fpdf_view_embeddertest.cpp
-index 99b9c94abf5141a0bd3af7f49fe258b1285c6c92..0c0d99d8f77ff3f4fb3f90372541d9cc24bce4b4 100644
+index 99b9c94abf5141a0bd3af7f49fe258b1285c6c92..b418bb798e96b94fa534d1215ba4c85adfae1223 100644
 --- a/fpdfsdk/fpdf_view_embeddertest.cpp
 +++ b/fpdfsdk/fpdf_view_embeddertest.cpp
-@@ -1568,6 +1568,98 @@ TEST_F(FPDFViewEmbedderTest, RenderJpxLzwImageWithFlags) {
+@@ -1568,6 +1568,123 @@ TEST_F(FPDFViewEmbedderTest, RenderJpxLzwImageWithFlags) {
                                  kNormalFilename);
  }
  
-+static std::string MakeJpxStripesPdf() {
-+  static constexpr char kJpxStripesHex[] =
++static constexpr char kJpxStripesHex[] =
 +      "ff4fff5100290000000001000000010000000000000000000000010000000100"
 +      "00000000000000000001070101ff52000c00000001000504040001ff5c001340"
 +      "40484850484850484850484850484850ff640025000143726561746564206279"
 +      "204f70656e4a5045472076657273696f6e20322e352e30ff90000a0000000000"
 +      "460001ff938080808080e7f00afe015fc02bf8050014005cafcb7c740fe03f14"
 +      "005cafcb7c740fe03f14005cafcb7c740fe03f14005cafcb7c740fe03fffd9";
-+  const std::string image_data = std::string(kJpxStripesHex) + ">";
++
++static constexpr char kJpegStripesHex[] =
++      "ffd8ffe000104a46494600010100000100010000ffdb00430003020203020203"
++      "03030304030304050805050404050a070706080c0a0c0c0b0a0b0b0d0e12100d"
++      "0e110e0b0b1016101113141515150c0f171816141812141514ffc0000b080100"
++      "010001011100ffc4001500010100000000000000000000000000000009ffc400"
++      "18100100030100000000000000000000000000074786c7ffda0008010100003f"
++      "00aa600000000000000000000000000000000000000000000000000000000000"
++      "0000000000000000000000000000000000000000000000000000000000000000"
++      "00000000255c475be5b99111d6f96e64aa800000000000000255c475be5b9911"
++      "1d6f96e64aa80000000000000000000000000000000000000000000000000000"
++      "0000000000000000000000000000000000000000000000000000000000000000"
++      "0000000000000000000000000000000000000000000000000000000000000000"
++      "0000000000000000000000000000000000000000000000000000000000000000"
++      "0000000000000000000000000000000000000000000000000000000000000000"
++      "0000000000000000000000000000000000000000000000000000003fffd9";
++
++static std::string MakeStripesPdf(const char* image_hex, const char* filter) {
++  const std::string image_data = std::string(image_hex) + ">";
 +  const std::string contents = "q 256 0 0 256 0 0 cm /Im0 Do Q";
 +  const std::vector<std::string> objects = {
 +      "<< /Type /Catalog /Pages 2 0 R >>",
@@ -89,7 +159,8 @@ index 99b9c94abf5141a0bd3af7f49fe258b1285c6c92..0c0d99d8f77ff3f4fb3f90372541d9cc
 +          contents + "\nendstream",
 +      "<< /Type /XObject /Subtype /Image /Width 256 /Height 256 "
 +      "/ColorSpace /DeviceGray /BitsPerComponent 8 "
-+      "/Filter [/ASCIIHexDecode /JPXDecode] /Length " +
++      "/Filter [/ASCIIHexDecode /" +
++          std::string(filter) + "] /Length " +
 +          std::to_string(image_data.size()) + " >>\nstream\n" + image_data +
 +          "\nendstream",
 +  };
@@ -112,8 +183,7 @@ index 99b9c94abf5141a0bd3af7f49fe258b1285c6c92..0c0d99d8f77ff3f4fb3f90372541d9cc
 +  return pdf;
 +}
 +
-+TEST_F(FPDFViewEmbedderTest, JpxTileDecodesAtPageResolution) {
-+  const std::string pdf = MakeJpxStripesPdf();
++static void ExpectTileMatchesFullRender(const std::string& pdf) {
 +  ScopedFPDFDocument document(FPDF_LoadMemDocument(pdf.data(), pdf.size(), ""));
 +  ASSERT_TRUE(document);
 +  ScopedFPDFPage page(FPDF_LoadPage(document.get(), 0));
@@ -147,8 +217,16 @@ index 99b9c94abf5141a0bd3af7f49fe258b1285c6c92..0c0d99d8f77ff3f4fb3f90372541d9cc
 +  }
 +}
 +
++TEST_F(FPDFViewEmbedderTest, JpxTileDecodesAtPageResolution) {
++  ExpectTileMatchesFullRender(MakeStripesPdf(kJpxStripesHex, "JPXDecode"));
++}
++
++TEST_F(FPDFViewEmbedderTest, JpegTileDecodesAtPageResolution) {
++  ExpectTileMatchesFullRender(MakeStripesPdf(kJpegStripesHex, "DCTDecode"));
++}
++
 +TEST_F(FPDFViewEmbedderTest, JpxRendersSmallerThanLowestResolution) {
-+  const std::string pdf = MakeJpxStripesPdf();
++  const std::string pdf = MakeStripesPdf(kJpxStripesHex, "JPXDecode");
 +  ScopedFPDFDocument document(FPDF_LoadMemDocument(pdf.data(), pdf.size(), ""));
 +  ASSERT_TRUE(document);
 +  ScopedFPDFPage page(FPDF_LoadPage(document.get(), 0));
