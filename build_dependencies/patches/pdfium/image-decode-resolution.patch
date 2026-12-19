@@ -1,5 +1,5 @@
 diff --git a/core/fpdfapi/page/cpdf_dib.cpp b/core/fpdfapi/page/cpdf_dib.cpp
-index 792862dec45b0b8f39fb9e7954dcdc1282918653..c67e758cbda15711bf50a691a2b87900ff3d5ffb 100644
+index 792862dec45b0b8f39fb9e7954dcdc1282918653..2204a5b98fe4dfb5995214534f868be3cb5d8313 100644
 --- a/core/fpdfapi/page/cpdf_dib.cpp
 +++ b/core/fpdfapi/page/cpdf_dib.cpp
 @@ -201,6 +201,24 @@ bool CPDF_DIB::ContinueInternal() {
@@ -45,10 +45,10 @@ index 792862dec45b0b8f39fb9e7954dcdc1282918653..c67e758cbda15711bf50a691a2b87900
    }
  
 +  const CJPX_Decoder::JpxImageInfo stream_info = decoder->GetInfo();
-+  const uint8_t stream_levels_to_skip =
++  const uint8_t extra_levels_to_skip =
 +      ResolutionLevelsForPixelLimit(stream_info.width, stream_info.height);
-+  if (resolution_levels_to_skip < stream_levels_to_skip) {
-+    resolution_levels_to_skip = stream_levels_to_skip;
++  if (extra_levels_to_skip > 0) {
++    resolution_levels_to_skip += extra_levels_to_skip;
 +    decoder = CJPX_Decoder::Create(
 +        stream_acc_->GetSpan(),
 +        ColorSpaceOptionFromColorSpace(color_space_.Get()),
