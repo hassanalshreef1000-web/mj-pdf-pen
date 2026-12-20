@@ -2463,6 +2463,7 @@ public class PDFView extends RelativeLayout {
                     MotionSettle.pixelSnap(translationY, settleY));
             drawPageBitmap(canvas, bitmap, srcRect, dstRect);
             drawImageColors(canvas, page, bitmap, srcRect, dstRect, dstRect.left, dstRect.top, width, height);
+            drawPageJoin(canvas, page, bitmap, srcRect, dstRect, swipeVertical ? translationY : translationX, true, false);
 
             canvas.translate(-localTranslationX, -localTranslationY);
         }
@@ -2532,6 +2533,10 @@ public class PDFView extends RelativeLayout {
                 debugPaint.setColor(part.getPage() % 2 == 0 ? Color.RED : Color.BLUE);
                 canvas.drawRect(dstRect, debugPaint);
             }
+            if ((swipeVertical ? pageRelativeBounds.bottom : pageRelativeBounds.right) >= 1f - Math.ulp(1f)) {
+                drawPageJoin(canvas, part.getPage(), renderedBitmap, srcRect, dstRect,
+                        swipeVertical ? translationY : translationX, false, secondTap);
+            }
 
             // Restore the canvas position
             canvas.translate(-localTranslationX, -localTranslationY);
@@ -2588,6 +2593,39 @@ public class PDFView extends RelativeLayout {
             this.regions = regions;
             this.path = path;
         }
+    }
+
+    private void drawPageJoin(Canvas canvas, int page, Bitmap bitmap, Rect source, RectF destination,
+                              float translation, boolean preview, boolean secondTap) {
+        float edge = swipeVertical ? destination.bottom : destination.right;
+        if (pagesAreSeparated() || translation + edge >= (swipeVertical ? getHeight() : getWidth())) {
+            return;
+        }
+        int row = pdfFile.getRowOfPage(page);
+        int next = row + (isHorizontalReadingDirectionRtl() ? -1 : 1);
+        if (next < 0 || next >= pdfFile.getRowCount()
+                || pdfFile.getPageLength(page, zoom) < pdfFile.getRowLength(row, zoom)) {
+            return;
+        }
+        float origin = (swipeVertical ? currentYOffset : currentXOffset) + pdfFile.getRowOffset(next, zoom);
+        float settle = swipeVertical ? settleY : settleX;
+        float shift = preview ? MotionSettle.pixelSnap(origin, settle)
+                : secondTap ? MotionSettle.secondTap(origin, settle, steadyMotion, settleZoom)
+                : MotionSettle.firstTap(origin, settle, steadyMotion, settleZoom);
+        float end = origin + shift - translation;
+        if (end <= edge || origin + shift <= 0f) {
+            return;
+        }
+        if (swipeVertical) {
+            source.top = source.bottom - 1;
+            destination.top = destination.bottom;
+            destination.bottom = end;
+        } else {
+            source.left = source.right - 1;
+            destination.left = destination.right;
+            destination.right = end;
+        }
+        drawPageBitmap(canvas, bitmap, source, destination);
     }
 
     private void drawPageBitmap(Canvas canvas, Bitmap bitmap, Rect source, RectF destination) {
