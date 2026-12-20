@@ -2463,7 +2463,8 @@ public class PDFView extends RelativeLayout {
                     MotionSettle.pixelSnap(translationY, settleY));
             drawPageBitmap(canvas, bitmap, srcRect, dstRect);
             drawImageColors(canvas, page, bitmap, srcRect, dstRect, dstRect.left, dstRect.top, width, height);
-            drawPageJoin(canvas, page, bitmap, srcRect, dstRect, swipeVertical ? translationY : translationX, true, false);
+            drawPageJoin(canvas, page, bitmap, srcRect, dstRect, swipeVertical ? translationY : translationX, true, false,
+                    dstRect.left, dstRect.top, width, height);
 
             canvas.translate(-localTranslationX, -localTranslationY);
         }
@@ -2535,7 +2536,8 @@ public class PDFView extends RelativeLayout {
             }
             if ((swipeVertical ? pageRelativeBounds.bottom : pageRelativeBounds.right) >= 1f - Math.ulp(1f)) {
                 drawPageJoin(canvas, part.getPage(), renderedBitmap, srcRect, dstRect,
-                        swipeVertical ? translationY : translationX, false, secondTap);
+                        swipeVertical ? translationY : translationX, false, secondTap,
+                        shiftX, shiftY, size.getWidth() * zoom, size.getHeight() * zoom);
             }
 
             // Restore the canvas position
@@ -2545,20 +2547,26 @@ public class PDFView extends RelativeLayout {
 
     private void drawImageColors(Canvas canvas, int page, Bitmap bitmap, Rect source, RectF destination,
                                  float pageLeft, float pageTop, float pageWidth, float pageHeight) {
+        if (prepareImageColorClip(page, pageLeft, pageTop, pageWidth, pageHeight)) {
+            drawImageColorClip(canvas, bitmap, source, destination);
+        }
+    }
+
+    private boolean prepareImageColorClip(int page, float pageLeft, float pageTop, float pageWidth, float pageHeight) {
         if (!isKeepingImageColors()) {
-            return;
+            return false;
         }
         float[] regions = pdfFile.peekImageRegions(page);
         if (regions == null) {
             requestPrewarm(page);
-            return;
+            return false;
         }
         if (regions.length == 0) {
-            return;
+            return false;
         }
         CropBounds crop = pdfFile.getPageCropBounds(page);
         if (crop.getWidth() <= 0 || crop.getHeight() <= 0) {
-            return;
+            return false;
         }
         ImageColorShape shape = imageColorShapes.get(page);
         if (shape == null || shape.regions != regions) {
@@ -2570,6 +2578,10 @@ public class PDFView extends RelativeLayout {
         imageColorMatrix.setScale(scaleX, scaleY);
         imageColorMatrix.postTranslate(pageLeft - crop.getLeft() * scaleX, pageTop - crop.getTop() * scaleY);
         shape.path.transform(imageColorMatrix, imageColorClip);
+        return true;
+    }
+
+    private void drawImageColorClip(Canvas canvas, Bitmap bitmap, Rect source, RectF destination) {
         int saved = canvas.save();
         DrawFilter previousFilter = canvas.getDrawFilter();
         if (enableAntialiasing) {
@@ -2596,7 +2608,8 @@ public class PDFView extends RelativeLayout {
     }
 
     private void drawPageJoin(Canvas canvas, int page, Bitmap bitmap, Rect source, RectF destination,
-                              float translation, boolean preview, boolean secondTap) {
+                              float translation, boolean preview, boolean secondTap,
+                              float pageLeft, float pageTop, float pageWidth, float pageHeight) {
         float edge = swipeVertical ? destination.bottom : destination.right;
         if (pagesAreSeparated() || translation + edge >= (swipeVertical ? getHeight() : getWidth())) {
             return;
@@ -2626,6 +2639,17 @@ public class PDFView extends RelativeLayout {
             destination.right = end;
         }
         drawPageBitmap(canvas, bitmap, source, destination);
+        if (prepareImageColorClip(page, pageLeft, pageTop, pageWidth, pageHeight)) {
+            if (swipeVertical) {
+                imageColorMatrix.setScale(1f, end - edge, 0f, edge - 1f);
+                imageColorMatrix.postTranslate(0f, 1f);
+            } else {
+                imageColorMatrix.setScale(end - edge, 1f, edge - 1f, 0f);
+                imageColorMatrix.postTranslate(1f, 0f);
+            }
+            imageColorClip.transform(imageColorMatrix);
+            drawImageColorClip(canvas, bitmap, source, destination);
+        }
     }
 
     private void drawPageBitmap(Canvas canvas, Bitmap bitmap, Rect source, RectF destination) {
