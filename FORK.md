@@ -19,7 +19,7 @@ only the repository and continue.
 | Milestone | State |
 | --- | --- |
 | M1 - untouched upstream builds in CI, APK installs | **done** |
-| M2 - live text layer (type on the page, see it while typing) | in progress |
+| M2 - live text layer (type on the page, see it while typing) | **first slice in** |
 | M3 - pen hover ring | not started |
 | M4 - pen toolbar | not started |
 
@@ -35,14 +35,31 @@ only the repository and continue.
    instead of colliding with it. The Kotlin namespace and every class name stay
    upstream's, so upstream diffs stay readable.
 
+3. **Viewer mapping.** `PDFView.pageAtViewPoint`, `pdfPointAtViewPoint` and
+   `pdfRectToViewRect` expose what notes already did privately, so anything drawn
+   over a page can be placed and hit-tested. `setNoteText` now re-renders the page
+   like every other note mutation.
+4. **Text layer, first slice.** A typed box is a model in PDF space
+   (`ui/reader/textbox/TextBox.kt`), stored per document beside the app's files
+   (`TextBoxStore.kt`, one JSON file per source), drawn over the page by
+   `TextBoxOverlayView.kt` using the line layout in `TextBoxLayout.kt`. The reader
+   gains an "Add text" action (`ADD_TEXT_BOX`), which types in a dialog and places
+   the box where the page is centred; the words appear on the page immediately, no
+   reopening. Unit tests cover the model, the clamping, the Latin/Arabic split, the
+   store round trip and the line layout.
+
 ## Next, in order
 
-1. M2a: a public screen-to-PDF mapping in the viewer, and the `setNoteText` fix
-   (see Decisions).
-2. M2b: FreeText support in the JNI (`PdfiumAndroid`), beside the existing note
-   calls.
-3. M2c: the text box model, its controller, the in-place editor and the overlay,
-   recorded in the existing annotation journal.
+1. M2b: editing in place. Replace the dialog with an `EditText` positioned over the
+   box (`pdfRectToViewRect` gives the rectangle), live-updating the box as the
+   reader types, and add tapping a box to edit it, dragging to move it and a size
+   handle.
+2. M2c: writing into the PDF. New JNI calls beside the note ones for
+   `FPDF_ANNOT_FREETEXT` (create, set text, rect, colour, font size), then a
+   one-tap write-out for boxes whose text is representable (see Decisions). Needs
+   the native rebuild, which CI already does; the risk is that PDFium's generated
+   FreeText appearance has to be checked on a real device before it is trusted.
+3. M2d: reach parity for Arabic, which stays on the app layer by design.
 4. M3: the hover ring. 5. M4: the toolbar.
 
 ## Files touched so far
@@ -50,7 +67,19 @@ only the repository and continue.
 - `.github/workflows/android.yml` (new)
 - `FORK.md` (new)
 - `app/build.gradle` (applicationId)
-- `app/src/main/res/values/strings.xml` (`mj_app_name`)
+- `app/src/main/res/values/strings.xml` (`mj_app_name`, `add_text_box`)
+- `app/src/main/res/layout/activity_main.xml` (the overlay view)
+- `AndroidPdfViewer/android-pdf-viewer/src/main/java/com/github/barteksc/pdfviewer/PDFView.java`
+  (the three mapping methods, the `setNoteText` re-render)
+- `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/textbox/` (new: TextBox,
+  TextBoxStore, TextBoxOverlayView, TextBoxLayout, TextBoxController)
+- `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/actions/ConfigurableAction.kt`
+  and `ConfigurableActionResolver.kt` (the `ADD_TEXT_BOX` action and its handler)
+- `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/ReaderComposition.kt`
+  (the controller, its attach, the handler)
+- `app/src/test/java/com/gitlab/mudlej/MjPdfReader/ui/reader/textbox/` (new tests)
+- `app/src/test/java/com/gitlab/mudlej/MjPdfReader/ui/reader/actions/ConfigurableActionResolverTest.kt`
+  (the new handler in the test's handlers object)
 
 ## Decisions that are not obvious from the code
 
@@ -75,9 +104,22 @@ only the repository and continue.
 - **`PDFView.setNoteText` (`AndroidPdfViewer/.../PDFView.java` ~3944) is the only note
   mutation that does not call `pageContentChanged()`** - add, move, recolour and
   delete all do. One line, worth carrying.
-- **The viewer has no public screen-to-PDF mapping.** Notes place themselves through
-  private math (`pdfFile.getPageAtOffset`, `documentToPdf`, `frameRectToUser`). The
-  text layer needs that exposed.
+- **The viewer had no public screen-to-PDF mapping.** Notes placed themselves through
+  private math (`pdfFile.getPageAtOffset`, `documentToPdf`, `frameRectToUser`); the
+  three methods added to `PDFView` expose it.
+- **Text is typed in a dialog first, not in place.** Nothing in this work can be run
+  on a device from here, and an in-place editor that steals or drops touches would
+  break reading for someone who studies with this app daily. The dialog slice is
+  small, safe and already gives the thing that was missing: the words on the page
+  the moment they are saved. In-place editing is the next step, with a device to
+  check it on.
+- **Boxes are drawn by the app, not into the PDF, for now.** A page bitmap is
+  re-rendered for reasons of its own and Android's text layout renders every script
+  correctly, where a PDF FreeText annotation gets one Latin font. `TextBox.needsAppLayer`
+  is the rule that decides which text could later be written into the PDF.
+- **The overlay shares the PDF view's margins** (`reader_desk_margin`) so the two
+  share one coordinate space, and it is never clickable, so every gesture stays the
+  PDF view's.
 
 ## Working notes
 

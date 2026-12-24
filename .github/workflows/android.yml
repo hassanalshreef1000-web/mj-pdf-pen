@@ -11,6 +11,13 @@ on:
 permissions:
   contents: read
 
+# A newer push supersedes an in-flight run: the account runs one at a time, and
+# waiting behind a commit that is already obsolete wastes the only feedback loop
+# this work has.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
