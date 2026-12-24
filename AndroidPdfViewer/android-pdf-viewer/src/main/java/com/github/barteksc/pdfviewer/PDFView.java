@@ -3870,6 +3870,57 @@ public class PDFView extends RelativeLayout {
         return pdfFile.frameRectToUser(page, left, top, left + size, top + size);
     }
 
+    /**
+     * The page under a view coordinate, or -1 when the point is not on a page.
+     * The counterpart of {@link #noteRectAtViewCenter}: notes place themselves by
+     * this same math, but nothing exposed it for a point the caller chose.
+     */
+    public int pageAtViewPoint(float viewX, float viewY) {
+        if (pdfFile == null) {
+            return -1;
+        }
+        float docX = -currentXOffset + viewX;
+        float docY = -currentYOffset + viewY;
+        int page = pdfFile.getPageAtOffset(isSwipeVertical() ? docY : docX,
+                isSwipeVertical() ? docX : docY, zoom);
+        return page >= 0 && page < pdfFile.getPagesCount() ? page : -1;
+    }
+
+    /**
+     * The point in PDF space under a view coordinate on the given page, or null.
+     * PDF space is the page's own coordinate system: origin bottom left, y up.
+     */
+    public PointF pdfPointAtViewPoint(int pageIndex, float viewX, float viewY) {
+        if (pdfFile == null || pageIndex < 0 || pageIndex >= pdfFile.getPagesCount()) {
+            return null;
+        }
+        pdfFile.ensurePageGeometry(pageIndex);
+        float docX = -currentXOffset + viewX;
+        float docY = -currentYOffset + viewY;
+        return pdfFile.documentToPdf(pageIndex, zoom, docX, docY);
+    }
+
+    /**
+     * A rectangle in PDF space on the given page, as it sits on screen right now,
+     * or null when the page has no geometry yet. The inverse of
+     * {@link #pdfPointAtViewPoint} for a whole rectangle, for anything drawn over
+     * the page rather than into it.
+     */
+    public RectF pdfRectToViewRect(int pageIndex, RectF pdfRect) {
+        if (pdfFile == null || pdfRect == null
+                || pageIndex < 0 || pageIndex >= pdfFile.getPagesCount()) {
+            return null;
+        }
+        pdfFile.ensurePageGeometry(pageIndex);
+        RectF doc = pdfFile.pdfRectToDocument(pageIndex, zoom,
+                pdfRect.left, pdfRect.bottom, pdfRect.right, pdfRect.top, false);
+        if (doc == null) {
+            return null;
+        }
+        return new RectF(doc.left + currentXOffset, doc.top + currentYOffset,
+                doc.right + currentXOffset, doc.bottom + currentYOffset);
+    }
+
     public boolean addNote(int pageIndex, RectF pdfRect, int color, String text, String groupKey,
                            String creationDate) {
         if (pdfFile == null) {
@@ -3950,7 +4001,10 @@ public class PDFView extends RelativeLayout {
                     text, modifiedDate);
             if (updated) {
                 replaceSelectedNote(note, note.withText(text, modifiedDate));
-                pdfFile.invalidateHighlightAnnotationCache(note.pageIndex);
+                // Every other note mutation re-renders the page; this one did not,
+                // so an edited note kept its old appearance until something else
+                // happened to invalidate the page.
+                pageContentChanged(note.pageIndex);
             }
             return updated;
         } catch (Throwable throwable) {
