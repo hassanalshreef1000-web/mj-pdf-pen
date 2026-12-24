@@ -1,0 +1,69 @@
+name: Android CI
+
+# This fork has no CI of its own upstream. Everything here exists so an APK is
+# only ever handed over after it has built and its unit tests have passed.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
+
+      - name: Python dependencies for the native build
+        run: python3 -m pip install --upgrade pip requests
+
+      - name: Cache native libraries
+        uses: actions/cache@v4
+        with:
+          path: PdfiumAndroid/src/main/jni/lib
+          key: native-${{ runner.os }}-arm64-v8a-${{ hashFiles('build_dependencies/patches/pdfium/series.json', 'build_dependencies/values.py', 'build_dependencies/native_code.py') }}
+
+      # arm64 only: the phone and the Galaxy Tab A7 are arm64, and the full
+      # four-ABI build with PDFium from source is hours of runner time.
+      - name: Build native libraries
+        run: python3 build_dependencies.py --pdfium prebuilt --abi arm64-v8a
+
+      - uses: gradle/actions/setup-gradle@v3
+
+      - name: Unit tests
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            :app:testDebugUnitTest \
+            :AndroidPdfViewer:android-pdf-viewer:testDebugUnitTest \
+            :PdfiumAndroid:testDebugUnitTest
+
+      - name: Debug APK
+        run: |
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          ls -l app/build/outputs/apk/debug/
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mj-pdf-pen-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
