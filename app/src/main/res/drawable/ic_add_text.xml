@@ -1,0 +1,11 @@
+<!-- Written by Mudlej. License is GPLv3. -->
+<!-- MJ PDF Pen: "Add text", a T with a plus. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="?colorOnBackground"
+        android:pathData="M3,3h15v2.5h-6.25v8.25h-2.5V5.5H3zM17,13h2.2v3.3h3.3v2.2h-3.3v3.3h-2.2v-3.3h-3.3v-2.2h3.3z" />
+</vector>
