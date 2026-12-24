@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # The runner image already ships an Android SDK; sdkmanager installs only
       # what upstream needs and the image lacks. android-actions/setup-android is
