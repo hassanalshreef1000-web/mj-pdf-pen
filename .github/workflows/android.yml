@@ -22,12 +22,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
+      # The runner image already ships an Android SDK; sdkmanager installs only
+      # what upstream needs and the image lacks. android-actions/setup-android is
+      # deliberately not used: its own sdkmanager call fails on this image.
       - name: Install SDK packages
         run: |
-          sdkmanager --install \
-            "platform-tools" \
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "using $SDKMANAGER against $ANDROID_HOME"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;28.2.13676358" \
