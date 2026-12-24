@@ -49,7 +49,10 @@ android {
     ndkVersion "28.2.13676358"
 
     defaultConfig {
-        applicationId "com.gitlab.mudlej.MjPdfReader"
+        // Fork: a distinct package id so this build installs beside the MJ PDF
+        // the reader already has from the Play Store instead of colliding with
+        // it. The Kotlin namespace and every class name stay upstream's.
+        applicationId "com.gitlab.mudlej.MjPdfReader.pen"
         minSdkVersion 23
         compileSdkVersion 36
         targetSdkVersion 36
