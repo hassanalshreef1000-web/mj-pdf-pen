@@ -53,6 +53,8 @@ import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ScreenshotController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.BottomBarController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ToolbarActionController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.AnnotationController
+import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.TextBoxController
+import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.TextBoxStore
 import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.AnnotationSaveController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.FormFieldController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.HighlightPalette
@@ -316,6 +318,13 @@ class ReaderComposition(
         ::onAnnotationEdit,
         ::canEditDocument,
     ) { HighlightPalette.YELLOW.colorValue }
+    private val textBoxStore by lazy { TextBoxStore(activity) }
+
+    /** MJ PDF Pen: typed text on the page. */
+    val textBoxController by lazy {
+        TextBoxController(activity, binding, textBoxStore, { doc.uri }, ::canEditDocument)
+    }
+
     val inlineAnnotationActionController: InlineAnnotationActionController = InlineAnnotationActionController(
         activity,
         binding,
@@ -581,6 +590,7 @@ class ReaderComposition(
 
     init {
         inlineAnnotationActionController.configure { annotationSaveController.saveHighlights() }
+        textBoxController.attach()
         vm.onSaveComplete = { outcome ->
             if (!activity.isFinishing && !activity.isDestroyed) {
                 annotationSaveController.deliverSaveOutcome(outcome)
@@ -856,6 +866,7 @@ class ReaderComposition(
             addToHomeScreen = ::addToHomeScreen,
             addSignature = { signatureController.showSignatureDialog() },
             addNote = { inlineAnnotationActionController.startAddNote() },
+            addTextBox = { textBoxController.startAddTextBox() },
             toggleIncognito = ::toggleIncognito,
         )
     }

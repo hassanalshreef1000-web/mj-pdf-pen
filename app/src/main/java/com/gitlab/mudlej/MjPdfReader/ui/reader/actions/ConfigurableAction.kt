@@ -61,6 +61,7 @@ enum class ConfigurableAction(
     ADD_TO_HOME_SCREEN("add_to_home_screen", R.string.add_to_home_screen, R.drawable.ic_add_to_home_screen),
     ADD_SIGNATURE("add_signature", R.string.add_signature, R.drawable.ic_signature),
     ADD_NOTE("add_note", R.string.add_note, R.drawable.ic_comment_add),
+    ADD_TEXT_BOX("add_text_box", R.string.add_text_box, R.drawable.ic_comment_add),
     INCOGNITO("incognito", R.string.incognito, R.drawable.ic_incognito);
 
     companion object {
@@ -87,6 +88,7 @@ enum class ConfigurableAction(
             USER_HIGHLIGHTS,
             ADD_SIGNATURE,
             ADD_NOTE,
+            ADD_TEXT_BOX,
             LINKS_IN_FILE,
             OPEN_LOCAL,
             OPEN_ONLINE,
@@ -193,6 +195,7 @@ enum class ConfigurableAction(
             USER_BOOKMARKS,
             USER_HIGHLIGHTS,
             USER_NOTES,
+            ADD_TEXT_BOX,
             SWITCH_THEME,
             CROP_MARGINS,
             TEXT_MODE,

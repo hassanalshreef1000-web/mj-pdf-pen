@@ -25,6 +25,17 @@
             android:layout_height="match_parent"
             android:layout_marginHorizontal="@dimen/reader_desk_margin"
             android:background="?attr/colorSurface" />
+
+        <!-- MJ PDF Pen: typed text drawn over the page. Same margins as the
+             PDF view so the two share one coordinate space, and never
+             clickable, so every gesture still belongs to the PDF view. -->
+        <com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.TextBoxOverlayView
+            android:id="@+id/textBoxOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="@dimen/reader_desk_margin"
+            android:clickable="false"
+            android:focusable="false" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     <com.google.android.material.dockedtoolbar.DockedToolbarLayout
