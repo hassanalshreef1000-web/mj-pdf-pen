@@ -118,6 +118,19 @@ android {
         includeInBundle = false
     }
 
+    // A fixed debug key, committed on purpose. The runner's own debug keystore
+    // is regenerated on every run, which would give each build a different
+    // signature and stop one installing over the last, taking the reader's typed
+    // text with it. A debug key is not a secret; release signing stays upstream's.
+    signingConfigs {
+        debug {
+            storeFile rootProject.file('keystore/debug.keystore')
+            storePassword 'android'
+            keyAlias 'mjpdfpen'
+            keyPassword 'android'
+        }
+    }
+
     buildTypes {
         release {
             debuggable false
@@ -131,6 +144,7 @@ android {
 
         debug {
             debuggable true
+            signingConfig signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
 
