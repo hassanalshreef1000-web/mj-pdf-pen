@@ -91,7 +91,8 @@ class TextBoxInteractionTest {
         assertEquals(400f, bigger.right, 0.01f)
         assertEquals(500f, bigger.bottom, 0.01f)
 
-        val tiny = TextBoxGestures.resized(original, -100000f, -100000f, 1f, page.first, page.second)
+        // Left and down on the screen: the corner shrinks the box to its minimum.
+        val tiny = TextBoxGestures.resized(original, -100000f, 100000f, 1f, page.first, page.second)
         assertEquals(original.left + TextBoxGestures.MIN_WIDTH_PT, tiny.right, 0.01f)
         assertEquals(0f, tiny.bottom, 0.01f)
     }
