@@ -87,7 +87,7 @@ class DragPinchManager implements GestureDetector.OnGestureListener, GestureDete
         if (state == ConsumedTapState.NONE) {
             // MJ PDF Pen: a tap is the only way to place or edit typed text now
             // that the overlay no longer takes the whole gesture.
-            if (pdfView.callbacks.callTapObserver(e)) {
+            if (pdfView.callTapObserver(e)) {
                 completeSingleTapConfirmation();
                 return true;
             }
@@ -418,7 +418,7 @@ class DragPinchManager implements GestureDetector.OnGestureListener, GestureDete
         // MJ PDF Pen: typed text gets the gesture first, and only when it starts
         // on a box of its own. Everything else carries on into the drag, pinch
         // and tap below, which is what makes the page scroll.
-        if (pdfView.callbacks.callGestureObserver(v, event)) {
+        if (pdfView.callGestureObserver(v, event)) {
             return true;
         }
 

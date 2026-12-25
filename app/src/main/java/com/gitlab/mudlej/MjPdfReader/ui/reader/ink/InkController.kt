@@ -7,6 +7,8 @@ import android.view.MotionEvent
 import com.gitlab.mudlej.MjPdfReader.databinding.ActivityMainBinding
 import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.HighlightPalette
 import com.gitlab.mudlej.MjPdfReader.ui.reader.pointer.PageGestureHandler
+import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.PointerKind
+import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.pointerKind
 import kotlin.math.hypot
 
 /**
@@ -58,14 +60,20 @@ class InkController(
     }
 
     override fun onPageTouch(event: MotionEvent): Boolean {
-        if (tool == InkTool.NONE) {
+        if (!inkTakesGesture(tool, pointerKind(event.getToolType(0)))) {
             return false
         }
         if (tool == InkTool.ERASER) {
             return erase(event)
         }
         return when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> startStroke(event)
+            // The gesture is the tool's whatever the page mapping says: a stroke
+            // that cannot find its page is a stroke not drawn, never a scroll
+            // under a tool that says it is on.
+            MotionEvent.ACTION_DOWN -> {
+                startStroke(event)
+                true
+            }
             MotionEvent.ACTION_MOVE -> {
                 if (drawing) {
                     extendStroke(event)

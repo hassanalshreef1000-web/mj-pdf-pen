@@ -192,6 +192,15 @@ Done:
   tree, still reachable through Settings, Bottom Bar Actions, and its toolbar
   button is gone: it was never the point of the fork and it was in the way of the
   pen. Nothing was deleted; if it is ever wanted, it is one toolbar line.
+- **The gesture observers live on PDFView, never on its Callbacks.** `PDFView.load()`
+  runs `callbacks = new Callbacks()`, so anything stored there is thrown away the
+  moment a document opens. An observer set at startup was silently dropped, which
+  is the "it doesn't draw it scrolls" defect of 25 Dec: the tool was armed, the
+  toast was right, and the gesture went to the page because nobody was asked. If a
+  third hook is ever needed, put it on the view and add a line to this list.
+- **A tool that is armed owns the gesture, whatever the page mapping says.** A
+  stroke that cannot find its page is a stroke not drawn; it is never a scroll
+  under a tool that says it is on.
 - **Any pointer draws while a tool is armed, a finger included.** The owner has
   no tablet with him yet and tests on a phone, so a stylus-only surface would
   have left him unable to try anything. The cost is that a finger cannot scroll

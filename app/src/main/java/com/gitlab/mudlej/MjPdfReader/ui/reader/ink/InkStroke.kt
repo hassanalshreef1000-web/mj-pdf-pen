@@ -5,6 +5,8 @@
 // here, away from the views, so it can be tested on the JVM.
 package com.gitlab.mudlej.MjPdfReader.ui.reader.ink
 
+import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.PointerKind
+
 /** One point of a stroke, in PDF points: origin bottom left, y up. */
 data class InkPoint(val x: Float, val y: Float)
 
@@ -13,6 +15,17 @@ data class InkRect(val left: Float, val top: Float, val right: Float, val bottom
 
 /** The tool the pen is holding. */
 enum class InkTool { NONE, PEN, HIGHLIGHTER, ERASER }
+
+/**
+ * Whether the ink surface claims a gesture.
+ *
+ * Any tool other than NONE claims every pointer, because the phone has no pen and
+ * a finger is the only thing there is to draw with. The pointer kind is passed in
+ * anyway: a rule that later wants "the pen only" or "never a palm" has one place
+ * to live and one test to change, and a rule that quietly dropped a finger is
+ * exactly what made the page scroll under a tool that said it was on.
+ */
+fun inkTakesGesture(tool: InkTool, pointer: PointerKind): Boolean = tool != InkTool.NONE
 
 object InkGeometry {
 

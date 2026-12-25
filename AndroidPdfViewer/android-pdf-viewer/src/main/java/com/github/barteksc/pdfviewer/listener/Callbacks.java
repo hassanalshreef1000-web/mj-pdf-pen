@@ -215,34 +215,6 @@ public class Callbacks {
         }
     }
 
-    /**
-     * MJ PDF Pen: hooks for what the app draws over the page.
-     *
-     * A View has a single OnTouchListener and PDFView already spends it on its
-     * drag and pinch, so an overlay that set its own took the scrolling away with
-     * it. These are consulted from inside that listener instead, and they only
-     * take a gesture that belongs to them.
-     */
-    private android.view.View.OnTouchListener gestureObserver;
-
-    private OnTapListener tapObserver;
-
-    public void setGestureObserver(android.view.View.OnTouchListener observer) {
-        this.gestureObserver = observer;
-    }
-
-    public boolean callGestureObserver(android.view.View view, MotionEvent event) {
-        return gestureObserver != null && gestureObserver.onTouch(view, event);
-    }
-
-    public void setTapObserver(OnTapListener observer) {
-        this.tapObserver = observer;
-    }
-
-    public boolean callTapObserver(MotionEvent event) {
-        return tapObserver != null && tapObserver.onTap(event);
-    }
-
     public void setLinkHandler(LinkHandler linkHandler) {
         this.linkHandler = linkHandler;
     }

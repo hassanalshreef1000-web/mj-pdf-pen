@@ -883,6 +883,11 @@ public class PDFView extends RelativeLayout {
 
     Callbacks callbacks = new Callbacks();
 
+    /** MJ PDF Pen: survives a document load, unlike [callbacks]. */
+    private android.view.View.OnTouchListener gestureObserver;
+
+    private OnTapListener tapObserver;
+
     /**
      * Paint object for drawing
      */
@@ -3884,12 +3889,27 @@ public class PDFView extends RelativeLayout {
      * takes only the gestures it says are its own.
      */
     public void setGestureObserver(android.view.View.OnTouchListener observer) {
-        callbacks.setGestureObserver(observer);
+        this.gestureObserver = observer;
     }
 
     /** MJ PDF Pen: told about a confirmed tap, before text selection and links. */
     public void setTapObserver(OnTapListener observer) {
-        callbacks.setTapObserver(observer);
+        this.tapObserver = observer;
+    }
+
+    /**
+     * MJ PDF Pen: the observers live on the view, not on [callbacks], because
+     * [callbacks] is thrown away and rebuilt every time a document is loaded
+     * (`callbacks = new Callbacks()` in `load()`). Held there, an observer set at
+     * startup was silently dropped the moment a PDF opened, and the tool that
+     * installed it never heard a gesture again.
+     */
+    boolean callGestureObserver(android.view.View view, MotionEvent event) {
+        return gestureObserver != null && gestureObserver.onTouch(view, event);
+    }
+
+    boolean callTapObserver(MotionEvent event) {
+        return tapObserver != null && tapObserver.onTap(event);
     }
 
     public int pageAtViewPoint(float viewX, float viewY) {
