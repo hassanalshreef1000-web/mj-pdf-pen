@@ -94,10 +94,10 @@ class InkController(
         if (atPage < 0) {
             return false
         }
-        val point = pdfView.pdfPointAtViewPoint(atPage, event.x, event.y) ?: return false
+        val point = inkPointAt(atPage, event.x, event.y) ?: return false
         page = atPage
         points.clear()
-        points.add(InkGeometry.clamp(point, pageWidth(atPage), pageHeight(atPage)))
+        points.add(point)
         widthPx = PEN_WIDTH_DP * density
         widthPt = InkGeometry.widthInPoints(widthPx, pdfView.zoom)
         lastViewX = event.x
@@ -112,8 +112,8 @@ class InkController(
         if (hypot(event.x - lastViewX, event.y - lastViewY) < InkGeometry.MIN_POINT_DISTANCE_DP * density) {
             return
         }
-        val point = pdfView.pdfPointAtViewPoint(page, event.x, event.y) ?: return
-        points.add(InkGeometry.clamp(point, pageWidth(page), pageHeight(page)))
+        val point = inkPointAt(page, event.x, event.y) ?: return
+        points.add(point)
         lastViewX = event.x
         lastViewY = event.y
         overlay.addPoint(event.x, event.y, first = false)
@@ -143,6 +143,12 @@ class InkController(
         drawing = false
         points.clear()
         overlay.endStroke()
+    }
+
+    /** The touch in PDF points on [page], kept inside the page. */
+    private fun inkPointAt(page: Int, viewX: Float, viewY: Float): InkPoint? {
+        val point = pdfView.pdfPointAtViewPoint(page, viewX, viewY) ?: return null
+        return InkGeometry.clamp(InkPoint(point.x, point.y), pageWidth(page), pageHeight(page))
     }
 
     private fun pageWidth(page: Int): Float = pdfView.getPageSize(page)?.width ?: 0f
