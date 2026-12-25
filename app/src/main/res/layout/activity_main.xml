@@ -540,4 +540,43 @@
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
+    <!-- MJ PDF Pen: the pen toolbar. The few things reached for while reading a
+         lecture with the pen in hand, one tap from the page: type on it, leave a
+         note, jump to a section. Same card and button styles as the annotation
+         bars upstream, so it looks like the app rather than a bolted-on strip. -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/penToolbar"
+        style="@style/Widget.App.Annotation.ActionBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:layout_constraintBottom_toTopOf="@id/bottomBar"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:id="@+id/penToolbarContent"
+            style="@style/Widget.App.Annotation.ActionBar.Content"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/penToolbarTextButton"
+                style="@style/Widget.App.Annotation.ActionButton"
+                android:contentDescription="@string/add_text_box"
+                app:icon="@drawable/ic_add_text" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/penToolbarNoteButton"
+                style="@style/Widget.App.Annotation.ActionButton"
+                android:contentDescription="@string/add_note"
+                app:icon="@drawable/ic_comment_add" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/penToolbarContentsButton"
+                style="@style/Widget.App.Annotation.ActionButton"
+                android:contentDescription="@string/table_of_contents"
+                app:icon="@drawable/ic_book_bookmark" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

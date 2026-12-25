@@ -21,7 +21,7 @@ only the repository and continue.
 | M1 - untouched upstream builds in CI, APK installs | **done** |
 | M2 - live text layer (type on the page, see it while typing) | **in-place editing in** |
 | M3 - pen hover ring | **in** |
-| M4 - pen toolbar | not started |
+| M4 - pen toolbar | **in** |
 
 ## Done
 
@@ -60,6 +60,10 @@ only the repository and continue.
    edge of the owner's Openote eraser ring, radius 12. It follows a hovering pen
    (`onHoverEvent`, so hover is taken without taking the touch) and a pressing
    one, ignores fingers, and disappears 1.4 s after the pen stops.
+7. **Pen toolbar.** A card above the bottom bar, bottom right, with three
+   buttons: Add text, Add note, Table of contents. It uses the app's own
+   annotation-bar styles and the existing configurable actions, so it is the same
+   app rather than a second control system.
 
 ## Next, in order
 
@@ -69,7 +73,8 @@ only the repository and continue.
    the native rebuild, which CI already does; the risk is that PDFium's generated
    FreeText appearance has to be checked on a real device before it is trusted.
 2. M2d: reach parity for Arabic, which stays on the app layer by design.
-3. M4: the toolbar.
+3. Polish: the toolbar's text button does not show that text mode is on, and the
+   toolbar is visible with no document open.
 
 ## Files touched so far
 
@@ -128,6 +133,14 @@ only the repository and continue.
   does the overlay take a gesture, and only gestures that start on a box or are
   needed to place one. Outside it the PDF view behaves exactly as upstream. This is
   also what keeps a stray pen touch during reading from moving a box.
+- **The toolbar carries three controls, not every action.** The app already has a
+  configurable bottom bar and a top toolbar, so a second strip of the same actions
+  would be duplication. What is missing while reading with a pen in hand is the
+  three things this fork exists for or that a lecture needs most: type on the page
+  (the fork's own feature, and the one that was buried in Settings), leave a note
+  (upstream's sticky note), and jump to a section (what a lecture PDF is read by).
+  Each is routed through the existing action resolver, so availability and
+  behaviour stay upstream's.
 - **The ring is drawn by the same overlay as the text boxes, and only for a pen.**
   One view already owns the pointer, in one coordinate space, so a second overlay
   would have to duplicate the touch plumbing and could disagree with the boxes

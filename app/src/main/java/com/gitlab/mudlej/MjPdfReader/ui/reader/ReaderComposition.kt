@@ -42,6 +42,7 @@ import com.gitlab.mudlej.MjPdfReader.data.resolveReadingLayout
 import com.gitlab.mudlej.MjPdfReader.data.setDualPageStep
 import com.gitlab.mudlej.MjPdfReader.ui.about.AboutActivity
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ConfigurableActionResolver
+import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ConfigurableAction
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.FullScreenButtonController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.PageTextCopier
 import com.gitlab.mudlej.MjPdfReader.ui.homescreen.HomeScreenPin
@@ -591,6 +592,7 @@ class ReaderComposition(
     init {
         inlineAnnotationActionController.configure { annotationSaveController.saveHighlights() }
         textBoxController.attach()
+        wirePenToolbar()
         vm.onSaveComplete = { outcome ->
             if (!activity.isFinishing && !activity.isDestroyed) {
                 annotationSaveController.deliverSaveOutcome(outcome)
@@ -827,6 +829,17 @@ class ReaderComposition(
         if (pref.getHideButtonsLabels() == fullScreenOptionsManager.isLabelsVisible()) {
             fullScreenOptionsManager.toggleLabelVisibility(::drawableOf, activity::getString)
         }
+    }
+
+    /** MJ PDF Pen: the pen toolbar, wired to the same actions the menus use. */
+    private fun wirePenToolbar() {
+        binding.penToolbarTextButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.ADD_TEXT_BOX) }
+        binding.penToolbarNoteButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.ADD_NOTE) }
+        binding.penToolbarContentsButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.TABLE_OF_CONTENTS) }
+    }
+
+    private fun runPenToolbarAction(action: ConfigurableAction) {
+        actionResolver.action(action)?.run?.invoke()
     }
 
     private fun createHandlers(): ConfigurableActionResolver.Handlers {
