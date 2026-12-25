@@ -44,6 +44,7 @@ import com.gitlab.mudlej.MjPdfReader.ui.about.AboutActivity
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ConfigurableActionResolver
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ConfigurableAction
 import com.gitlab.mudlej.MjPdfReader.ui.reader.ink.InkController
+import com.gitlab.mudlej.MjPdfReader.ui.reader.ink.InkTool
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.FullScreenButtonController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.PageTextCopier
 import com.gitlab.mudlej.MjPdfReader.ui.homescreen.HomeScreenPin
@@ -859,10 +860,25 @@ class ReaderComposition(
         binding.pdfView.setGestureObserver { _, event ->
             inkController.onPageTouch(event) || textBoxController.onPageTouch(event)
         }
-        binding.penToolbarPenButton.setOnClickListener {
-            val on = inkController.togglePen()
-            Toast.makeText(activity, if (on) R.string.pen_on else R.string.pen_off, Toast.LENGTH_SHORT).show()
+        binding.penToolbarPenButton.setOnClickListener { announceTool(InkTool.PEN) }
+        binding.penToolbarHighlighterButton.setOnClickListener { announceTool(InkTool.HIGHLIGHTER) }
+        binding.penToolbarEraserButton.setOnClickListener { announceTool(InkTool.ERASER) }
+    }
+
+    /** Tells him which tool is in his hand, because a mode with no sign is a trap. */
+    private fun announceTool(wanted: InkTool) {
+        val active = inkController.selectTool(wanted)
+        val message = when (active) {
+            InkTool.PEN -> R.string.pen_on
+            InkTool.HIGHLIGHTER -> R.string.highlighter_on
+            InkTool.ERASER -> R.string.eraser_on
+            InkTool.NONE -> when (wanted) {
+                InkTool.HIGHLIGHTER -> R.string.highlighter_off
+                InkTool.ERASER -> R.string.eraser_off
+                else -> R.string.pen_off
+            }
         }
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun runPenToolbarAction(action: ConfigurableAction) {

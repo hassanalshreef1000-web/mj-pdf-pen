@@ -1,21 +1,25 @@
-// Fork of MJ PDF (GPLv3). Added by MJ PDF Pen: the pen tool.
+// Fork of MJ PDF (GPLv3). Added by MJ PDF Pen: the pen, the highlighter, the eraser.
 package com.gitlab.mudlej.MjPdfReader.ui.reader.ink
 
 import android.app.Activity
+import android.graphics.RectF
 import android.view.MotionEvent
 import com.gitlab.mudlej.MjPdfReader.databinding.ActivityMainBinding
+import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.HighlightPalette
 import com.gitlab.mudlej.MjPdfReader.ui.reader.pointer.PageGestureHandler
-import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.PointerKind
-import com.gitlab.mudlej.MjPdfReader.ui.reader.textbox.pointerKind
 import kotlin.math.hypot
 
 /**
- * Writes what the pen draws into the page.
+ * Writes what the pen draws into the page, and rubs it out again.
  *
- * With the pen tool on, a stroke from the pen is captured here, drawn under the
- * tip while it is being made, and on lift becomes an ink annotation in the PDF.
- * A finger is never the pen: it keeps scrolling and pinching the page, and with
- * the pen tool off every gesture is the page's again.
+ * Three tools, one at a time. The pen lays a stroke into the PDF as an ink
+ * annotation; the highlighter lays a wide one as a highlight annotation, so it
+ * lands in the app's own highlight list and colours; the eraser removes the
+ * stroke it is dragged over.
+ *
+ * Any pointer draws while a tool is armed, a finger included, because the phone
+ * has no pen. With no tool armed every gesture is the page's again, so scrolling
+ * and pinching always have a way back.
  */
 class InkController(
     private val activity: Activity,
@@ -24,7 +28,7 @@ class InkController(
     private val onInkCommitted: () -> Unit,
 ) : PageGestureHandler {
 
-    private var penActive = false
+    private var tool: InkTool = InkTool.NONE
     private var drawing = false
     private var page = -1
     private val points = mutableListOf<InkPoint>()
@@ -32,34 +36,33 @@ class InkController(
     private var lastViewY = Float.NaN
     private var widthPx = 0f
     private var widthPt = 0f
+    private var erased = false
 
     private val overlay get() = binding.inkOverlay
     private val pdfView get() = binding.pdfView
     private val density get() = activity.resources.displayMetrics.density
 
-    /** True while the pen tool is armed, for a caller that wants to show it. */
-    val isPenActive: Boolean get() = penActive
+    val activeTool: InkTool get() = tool
 
-    /** Turns the pen on or off; returns the state it ended in. */
-    fun togglePen(): Boolean {
-        if (!penActive && !canEditDocument()) {
-            return penActive
+    /** Arms [wanted], or disarms it when it is already armed; returns the state. */
+    fun selectTool(wanted: InkTool): InkTool {
+        if (tool == wanted) {
+            tool = InkTool.NONE
+        } else if (wanted == InkTool.NONE || canEditDocument()) {
+            tool = wanted
         }
-        penActive = !penActive
-        if (!penActive) {
+        if (tool == InkTool.NONE) {
             cancelStroke()
         }
-        return penActive
+        return tool
     }
 
     override fun onPageTouch(event: MotionEvent): Boolean {
-        if (!penActive) {
+        if (tool == InkTool.NONE) {
             return false
         }
-        // A finger belongs to the page even with the pen up, so scrolling and
-        // pinching keep working with the pen tool on.
-        if (pointerKind(event.getToolType(0)) != PointerKind.PEN) {
-            return false
+        if (tool == InkTool.ERASER) {
+            return erase(event)
         }
         return when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> startStroke(event)
@@ -89,6 +92,40 @@ class InkController(
         }
     }
 
+    private fun erase(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                erased = false
+                rubAt(event.x, event.y)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                rubAt(event.x, event.y)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (erased) {
+                    onInkCommitted()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> return true
+            else -> return false
+        }
+    }
+
+    private fun rubAt(viewX: Float, viewY: Float) {
+        val atPage = pdfView.pageAtViewPoint(viewX, viewY)
+        if (atPage < 0) {
+            return
+        }
+        val point = inkPointAt(atPage, viewX, viewY) ?: return
+        val tolerance = ERASER_TOLERANCE_DP * density / pdfView.zoom.coerceAtLeast(0.01f)
+        if (pdfView.eraseInkAt(atPage, point.x, point.y, tolerance)) {
+            erased = true
+        }
+    }
+
     private fun startStroke(event: MotionEvent): Boolean {
         val atPage = pdfView.pageAtViewPoint(event.x, event.y)
         if (atPage < 0) {
@@ -98,12 +135,12 @@ class InkController(
         page = atPage
         points.clear()
         points.add(point)
-        widthPx = PEN_WIDTH_DP * density
+        widthPx = if (tool == InkTool.HIGHLIGHTER) HIGHLIGHTER_WIDTH_DP * density else PEN_WIDTH_DP * density
         widthPt = InkGeometry.widthInPoints(widthPx, pdfView.zoom)
         lastViewX = event.x
         lastViewY = event.y
         drawing = true
-        overlay.beginStroke(widthPx, PEN_COLOR)
+        overlay.beginStroke(widthPx, colorFor(tool))
         overlay.addPoint(event.x, event.y, first = true)
         return true
     }
@@ -128,21 +165,39 @@ class InkController(
         if (stroke.size < 2) {
             return
         }
-        val written = pdfView.addInkAnnotation(
-            page,
-            InkGeometry.toFloatArray(stroke),
-            widthPt,
-            PEN_COLOR,
-        )
+        val written = when (tool) {
+            InkTool.HIGHLIGHTER -> writeHighlight(stroke)
+            else -> pdfView.addInkAnnotation(
+                page,
+                InkGeometry.toFloatArray(stroke),
+                widthPt,
+                PEN_COLOR,
+            )
+        }
         if (written) {
             onInkCommitted()
         }
+    }
+
+    private fun writeHighlight(stroke: List<InkPoint>): Boolean {
+        val rects = InkGeometry.highlightRects(stroke, widthPt).map {
+            RectF(it.left, it.top, it.right, it.bottom)
+        }
+        if (rects.isEmpty()) {
+            return false
+        }
+        return pdfView.addHighlightAnnotation(page, rects, HIGHLIGHTER_COLOR, "", "mjpen-highlight")
     }
 
     private fun cancelStroke() {
         drawing = false
         points.clear()
         overlay.endStroke()
+    }
+
+    private fun colorFor(tool: InkTool): Int = when (tool) {
+        InkTool.HIGHLIGHTER -> HIGHLIGHTER_COLOR
+        else -> PEN_COLOR
     }
 
     /** The touch in PDF points on [page], kept inside the page. */
@@ -157,6 +212,9 @@ class InkController(
 
     private companion object {
         const val PEN_WIDTH_DP = 1.8f
+        const val HIGHLIGHTER_WIDTH_DP = 16f
+        const val ERASER_TOLERANCE_DP = 12f
         const val PEN_COLOR = 0xFF111111.toInt()
+        val HIGHLIGHTER_COLOR = HighlightPalette.YELLOW.colorValue
     }
 }

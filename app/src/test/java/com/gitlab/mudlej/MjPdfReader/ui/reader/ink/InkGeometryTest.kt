@@ -58,6 +58,31 @@ class InkGeometryTest {
     }
 
     @Test
+    fun aHighlighterStrokeBecomesRectsAsWideAsTheNib() {
+        val rects = InkGeometry.highlightRects(listOf(InkPoint(0f, 100f), InkPoint(50f, 100f)), 10f)
+        assertEquals(1, rects.size)
+        assertEquals(-5f, rects[0].left, 0.001f)
+        assertEquals(55f, rects[0].right, 0.001f)
+        assertEquals(105f, rects[0].top, 0.001f)
+        assertEquals(95f, rects[0].bottom, 0.001f)
+    }
+
+    @Test
+    fun aHighlighterStrokeOfOnePointIsASingleMark() {
+        val rects = InkGeometry.highlightRects(listOf(InkPoint(10f, 10f)), 4f)
+        assertEquals(1, rects.size)
+        assertEquals(8f, rects[0].left, 0.001f)
+        assertEquals(12f, rects[0].right, 0.001f)
+        assertEquals(12f, rects[0].top, 0.001f)
+        assertEquals(8f, rects[0].bottom, 0.001f)
+    }
+
+    @Test
+    fun aHighlighterWithNoPointsHasNoRects() {
+        assertTrue(InkGeometry.highlightRects(emptyList(), 10f).isEmpty())
+    }
+
+    @Test
     fun aStrokeOfTwoPointsIsLeftAlone() {
         val points = listOf(InkPoint(0f, 0f), InkPoint(0.1f, 0f))
         assertEquals(points, InkGeometry.simplify(points, 1f))

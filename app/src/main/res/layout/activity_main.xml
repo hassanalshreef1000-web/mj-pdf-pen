@@ -576,6 +576,18 @@
                 app:icon="@drawable/ic_pen" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/penToolbarHighlighterButton"
+                style="@style/Widget.App.Annotation.ActionButton"
+                android:contentDescription="@string/highlighter_tool"
+                app:icon="@drawable/ic_highlighter" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/penToolbarEraserButton"
+                style="@style/Widget.App.Annotation.ActionButton"
+                android:contentDescription="@string/eraser_tool"
+                app:icon="@drawable/ic_eraser" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/penToolbarNoteButton"
                 style="@style/Widget.App.Annotation.ActionButton"
                 android:contentDescription="@string/add_note"

@@ -217,6 +217,8 @@ public class PdfiumCore {
     private native boolean nativeCreateInkAnnotation(long pagePtr, float[] points, float borderWidth,
             int r, int g, int b, String groupKey);
 
+    private native boolean nativeEraseInkAt(long pagePtr, float x, float y, float tolerance);
+
     private native boolean nativeCreateNoteAnnotation(long pagePtr, float[] rect, int r, int g, int b,
                                                       String contents, String groupKey, String creationDate);
 
@@ -1433,6 +1435,24 @@ public class PdfiumCore {
             return nativeCreateInkAnnotation(nativePagePtr, points, borderWidth,
                     Color.red(color), Color.green(color), Color.blue(color),
                     groupKey == null ? "" : groupKey);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * MJ PDF Pen: removes the ink annotation whose stroke passes within
+     * [tolerance] of the point, in PDF points. One stroke is one annotation, so
+     * this erases a whole stroke rather than a hole in it.
+     */
+    public boolean eraseInkAt(PdfDocument doc, int pageIndex, float x, float y, float tolerance) {
+        lock.lock();
+        try {
+            Long nativePagePtr = doc.mNativePagesPtr.get(pageIndex);
+            if (nativePagePtr == null) {
+                return false;
+            }
+            return nativeEraseInkAt(nativePagePtr, x, y, tolerance);
         } finally {
             lock.unlock();
         }

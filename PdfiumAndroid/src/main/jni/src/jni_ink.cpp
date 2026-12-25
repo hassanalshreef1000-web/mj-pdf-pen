@@ -158,3 +158,102 @@ JNI_FUNC(jboolean, PdfiumCore, nativeCreateInkAnnotation)(JNI_ARGS,
 }
 
 } // extern "C"
+
+extern "C" { //For JNI support
+
+static float distanceToSegment(float px, float py, float ax, float ay, float bx, float by) {
+    float dx = bx - ax;
+    float dy = by - ay;
+    float lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared <= 0.0001f) {
+        float ex = px - ax;
+        float ey = py - ay;
+        return sqrtf(ex * ex + ey * ey);
+    }
+    float t = ((px - ax) * dx + (py - ay) * dy) / lengthSquared;
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
+    }
+    float closestX = ax + t * dx;
+    float closestY = ay + t * dy;
+    float ex = px - closestX;
+    float ey = py - closestY;
+    return sqrtf(ex * ex + ey * ey);
+}
+
+static bool inkPassesThrough(FPDF_ANNOTATION annot, float x, float y, float tolerance) {
+    int paths = FPDFAnnot_GetInkListCount(annot);
+    if (paths <= 0) {
+        return false;
+    }
+    float halfWidth = 0.0f;
+    float horizontal = 0.0f;
+    float vertical = 0.0f;
+    float border = 0.0f;
+    if (FPDFAnnot_GetBorder(annot, &horizontal, &vertical, &border)) {
+        halfWidth = border / 2.0f;
+    }
+    float reach = tolerance + halfWidth;
+    for (int path = 0; path < paths; path++) {
+        unsigned long length = FPDFAnnot_GetInkListPath(annot, static_cast<unsigned long>(path), NULL, 0);
+        if (length == 0) {
+            continue;
+        }
+        std::vector<FS_POINTF> points(length);
+        unsigned long copied = FPDFAnnot_GetInkListPath(annot, static_cast<unsigned long>(path),
+                                                        points.data(), length);
+        if (copied == 0) {
+            continue;
+        }
+        points.resize(copied);
+        if (points.size() == 1) {
+            float dx = x - points[0].x;
+            float dy = y - points[0].y;
+            if (sqrtf(dx * dx + dy * dy) <= reach) {
+                return true;
+            }
+            continue;
+        }
+        for (size_t i = 1; i < points.size(); i++) {
+            float distance = distanceToSegment(x, y, points[i - 1].x, points[i - 1].y,
+                                               points[i].x, points[i].y);
+            if (distance <= reach) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+JNI_FUNC(jboolean, PdfiumCore, nativeEraseInkAt)(JNI_ARGS,
+    jlong pagePtr,
+    jfloat x,
+    jfloat y,
+    jfloat tolerance
+) {
+    FPDF_PAGE page = reinterpret_cast<FPDF_PAGE>(pagePtr);
+    if (page == NULL) {
+        return false;
+    }
+    int count = FPDFPage_GetAnnotCount(page);
+    int found = -1;
+    for (int i = 0; i < count && found < 0; i++) {
+        FPDF_ANNOTATION annot = FPDFPage_GetAnnot(page, i);
+        if (annot == NULL) {
+            continue;
+        }
+        if (FPDFAnnot_GetSubtype(annot) == FPDF_ANNOT_INK
+                && inkPassesThrough(annot, x, y, tolerance)) {
+            found = i;
+        }
+        FPDFPage_CloseAnnot(annot);
+    }
+    if (found < 0) {
+        return false;
+    }
+    return FPDFPage_RemoveAnnot(page, found);
+}
+
+} // extern "C"

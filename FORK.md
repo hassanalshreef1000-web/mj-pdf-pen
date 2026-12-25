@@ -22,7 +22,7 @@ only the repository and continue.
 | M2 - typed text on the page | **built, off the interface** (see Decisions) |
 | M3 - pen hover ring | **in** |
 | M4 - pen toolbar | **in** |
-| M5 - ink: pen, eraser, highlighter | **ink in, eraser and highlighter next** |
+| M5 - ink: pen, highlighter, eraser | **all three in** |
 
 ## Done
 
@@ -89,6 +89,13 @@ Done:
   is unit tested.
 - **The pen tool button** in the pen toolbar, with the ring drawn on top of the
   stroke surface so the tip is never hidden under the line.
+- **The highlighter** lays a wide stroke and turns it into a highlight
+  annotation, so it lands in the app's own highlight list and colours, and the
+  existing note-on-a-highlight works with it.
+- **The eraser** rubs out a whole stroke: `nativeEraseInkAt` finds the ink
+  annotation whose path passes within the eraser's reach of the touch and removes
+  it. A stroke is one annotation, so that is a stroke-level eraser, the way
+  Acrobat's default eraser behaves.
 
 ## Next, in order
 
@@ -98,10 +105,8 @@ Done:
    the native rebuild, which CI already does; the risk is that PDFium's generated
    FreeText appearance has to be checked on a real device before it is trusted.
 2. M2d: reach parity for Arabic, which stays on the app layer by design.
-3. M5: the eraser (hit-test the strokes under the pen and remove one), then the
-   highlighter (a wide translucent stroke, best built on the existing highlight
-   annotation so the highlight list and colours keep working), then colour and
-   width in the toolbar.
+3. Colour and width in the toolbar; the eraser currently rubs out ink but not
+   highlights, and nothing is undoable yet.
 4. Ink is not yet in the app's annotation index or its undo history
    (`AnnotationEdit` has no ink variant), and the pen tool does not switch itself
    off when the reader changes page. Both are wanted; neither blocks drawing.
@@ -187,6 +192,11 @@ Done:
   tree, still reachable through Settings, Bottom Bar Actions, and its toolbar
   button is gone: it was never the point of the fork and it was in the way of the
   pen. Nothing was deleted; if it is ever wanted, it is one toolbar line.
+- **Any pointer draws while a tool is armed, a finger included.** The owner has
+  no tablet with him yet and tests on a phone, so a stylus-only surface would
+  have left him unable to try anything. The cost is that a finger cannot scroll
+  while a tool is armed: tapping the tool again disarms it and gives the page
+  back, which the toast says.
 - **The ink appearance stream is written by hand.** PDFium will draw an ink
   annotation from its ink list, but only if it feels like generating an
   appearance; a stroke that vanished on some device would be worse than no ink at

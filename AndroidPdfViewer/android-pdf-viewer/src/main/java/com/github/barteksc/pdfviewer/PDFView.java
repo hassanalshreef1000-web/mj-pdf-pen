@@ -3962,6 +3962,28 @@ public class PDFView extends RelativeLayout {
         }
     }
 
+    /**
+     * MJ PDF Pen: rubs out the ink stroke under a point, in PDF points.
+     *
+     * [tolerance] is how far from the point a stroke still counts as touched,
+     * so an eraser can be a fingertip rather than a pixel.
+     */
+    public boolean eraseInkAt(int pageIndex, float x, float y, float tolerance) {
+        if (pdfFile == null) {
+            return false;
+        }
+        try {
+            boolean removed = pdfFile.eraseInkAt(pageIndex, x, y, tolerance);
+            if (removed) {
+                pageContentChanged(pageIndex);
+            }
+            return removed;
+        } catch (Throwable throwable) {
+            Log.e(TAG, "eraseInkAt: failed to remove ink", throwable);
+            return false;
+        }
+    }
+
     public boolean addNote(int pageIndex, RectF pdfRect, int color, String text, String groupKey,
                            String creationDate) {
         if (pdfFile == null) {

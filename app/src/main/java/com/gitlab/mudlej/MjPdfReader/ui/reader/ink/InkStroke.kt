@@ -8,6 +8,12 @@ package com.gitlab.mudlej.MjPdfReader.ui.reader.ink
 /** One point of a stroke, in PDF points: origin bottom left, y up. */
 data class InkPoint(val x: Float, val y: Float)
 
+/** A rectangle in PDF points, top above bottom as PDF space has it. */
+data class InkRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/** The tool the pen is holding. */
+enum class InkTool { NONE, PEN, HIGHLIGHTER, ERASER }
+
 object InkGeometry {
 
     /** Points closer together than this add nothing a reader could see. */
@@ -42,6 +48,36 @@ object InkGeometry {
         val dx = next.x - last.x
         val dy = next.y - last.y
         return dx * dx + dy * dy >= minDistance * minDistance
+    }
+
+    /**
+     * A highlighter stroke as the rectangles a highlight annotation is made of:
+     * one per segment, each as wide as the nib, so a drag across a line of text
+     * covers it the way a marker would.
+     */
+    fun highlightRects(points: List<InkPoint>, width: Float): List<InkRect> {
+        if (points.isEmpty()) {
+            return emptyList()
+        }
+        val half = width.coerceAtLeast(0.1f) / 2f
+        if (points.size == 1) {
+            val only = points.first()
+            return listOf(InkRect(only.x - half, only.y + half, only.x + half, only.y - half))
+        }
+        val rects = ArrayList<InkRect>(points.size - 1)
+        for (index in 1 until points.size) {
+            val a = points[index - 1]
+            val b = points[index]
+            rects.add(
+                InkRect(
+                    left = minOf(a.x, b.x) - half,
+                    top = maxOf(a.y, b.y) + half,
+                    right = maxOf(a.x, b.x) + half,
+                    bottom = minOf(a.y, b.y) - half,
+                ),
+            )
+        }
+        return rects
     }
 
     /** The same stroke without the samples that would draw the same line. */

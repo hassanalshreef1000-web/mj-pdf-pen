@@ -2141,6 +2141,11 @@ class PdfFile implements ViewportMath.Layout {
                 borderWidth, color, groupKey));
     }
 
+    /** MJ PDF Pen: removes the ink stroke that passes through the point. */
+    public boolean eraseInkAt(int pageIndex, float x, float y, float tolerance) {
+        return writeNote(pageIndex, docPage -> pdfiumCore.eraseInkAt(pdfDocument, docPage, x, y, tolerance));
+    }
+
     public boolean createNoteAnnotation(int pageIndex, RectF pdfRect, int color, String text,
                                         String groupKey, String creationDate) {
         if (pdfRect == null || pdfRect.width() <= 0) {
