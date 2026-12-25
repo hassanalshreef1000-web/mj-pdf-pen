@@ -20,7 +20,7 @@ only the repository and continue.
 | --- | --- |
 | M1 - untouched upstream builds in CI, APK installs | **done** |
 | M2 - live text layer (type on the page, see it while typing) | **in-place editing in** |
-| M3 - pen hover ring | not started |
+| M3 - pen hover ring | **in** |
 | M4 - pen toolbar | not started |
 
 ## Done
@@ -55,6 +55,11 @@ only the repository and continue.
    `TextBoxInteraction.kt` (hit testing, drag and resize in PDF points, growing a
    box for its text) and is unit tested. Outside text mode no gesture is taken from
    the PDF view.
+6. **Pen ring.** `PenRing.kt` holds the position and the idle timeout, and the
+   overlay draws the ring over the boxes: the faint disc, pale halo and thin dark
+   edge of the owner's Openote eraser ring, radius 12. It follows a hovering pen
+   (`onHoverEvent`, so hover is taken without taking the touch) and a pressing
+   one, ignores fingers, and disappears 1.4 s after the pen stops.
 
 ## Next, in order
 
@@ -64,7 +69,7 @@ only the repository and continue.
    the native rebuild, which CI already does; the risk is that PDFium's generated
    FreeText appearance has to be checked on a real device before it is trusted.
 2. M2d: reach parity for Arabic, which stays on the app layer by design.
-3. M3: the hover ring. 4. M4: the toolbar.
+3. M4: the toolbar.
 
 ## Files touched so far
 
@@ -77,7 +82,7 @@ only the repository and continue.
   (the three mapping methods, the `setNoteText` re-render)
 - `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/textbox/` (new: TextBox,
   TextBoxStore, TextBoxOverlayView, TextBoxLayout, TextBoxController,
-  TextBoxEditor, TextBoxInteraction)
+  TextBoxEditor, TextBoxInteraction, PenRing)
 - `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/actions/ConfigurableAction.kt`
   and `ConfigurableActionResolver.kt` (the `ADD_TEXT_BOX` action and its handler)
 - `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/ReaderComposition.kt`
@@ -123,6 +128,15 @@ only the repository and continue.
   does the overlay take a gesture, and only gestures that start on a box or are
   needed to place one. Outside it the PDF view behaves exactly as upstream. This is
   also what keeps a stray pen touch during reading from moving a box.
+- **The ring is drawn by the same overlay as the text boxes, and only for a pen.**
+  One view already owns the pointer, in one coordinate space, so a second overlay
+  would have to duplicate the touch plumbing and could disagree with the boxes
+  about where the page is. It ignores finger touches on purpose: a finger has its
+  own feedback under the tip, and a ring there is clutter. Hover is taken by
+  overriding `onHoverEvent` and returning true, never by making the view
+  clickable, which would steal the page's touches.
+- **The ring is 12dp and does not scale with zoom**, matching the eraser ring in
+  Openote, so the pen looks the same size on a page zoomed to 300%.
 - **A commit keeps the box's bounds and only grows them.** The editor is placed
   from the box's on-screen rectangle, but the text is written back against the PDF
   rectangle the box already had, with the height grown for the lines the text

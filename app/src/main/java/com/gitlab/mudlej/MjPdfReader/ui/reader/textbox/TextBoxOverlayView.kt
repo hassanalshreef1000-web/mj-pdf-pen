@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -48,6 +49,7 @@ class TextBoxOverlayView @JvmOverloads constructor(
     private var textMode = false
     private var touchTarget: BoxTouchTarget? = null
     private var holdingGesture = false
+    private val penRing = PenRingTracker()
 
     private val density get() = resources.displayMetrics.density
 
@@ -66,6 +68,28 @@ class TextBoxOverlayView @JvmOverloads constructor(
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
+    }
+
+    // The pen ring: a faint disc, a pale halo and a thin dark edge, so it reads
+    // on white paper and on a dark page alike.
+    private val ringFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = RING_FILL_COLOR
+    }
+    private val ringHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * density
+        color = RING_HALO_COLOR
+    }
+    private val ringEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = RING_EDGE_COLOR
+    }
+    private val hideRingWhenIdle = Runnable {
+        if (penRing.tick(SystemClock.uptimeMillis())) {
+            invalidate()
+        }
     }
     private val rect = RectF()
 
@@ -158,9 +182,51 @@ class TextBoxOverlayView @JvmOverloads constructor(
                 canvas.drawText(line.text, rect.left, rect.top + line.baseline, textPaint)
             }
         }
+        penRing.position?.let { at ->
+            val radius = RING_RADIUS_DP * density
+            canvas.drawCircle(at.x, at.y, radius, ringFill)
+            canvas.drawCircle(at.x, at.y, radius, ringHalo)
+            canvas.drawCircle(at.x, at.y, radius, ringEdge)
+        }
+    }
+
+    /**
+     * The pen announces itself while it hovers, which is the whole reason the
+     * ring exists: Samsung hides the system pointer for an external pen, so a
+     * hovering pen would otherwise be invisible. Hover is taken without taking
+     * the touch, so nothing about reading changes.
+     */
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                noteRing(event)
+                return pointerKind(event.getToolType(0)) == PointerKind.PEN
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                if (penRing.hide()) {
+                    invalidate()
+                }
+                removeCallbacks(hideRingWhenIdle)
+            }
+        }
+        return super.onHoverEvent(event)
+    }
+
+    private fun noteRing(event: MotionEvent) {
+        val kind = pointerKind(event.getToolType(0))
+        if (penRing.moved(kind, event.x, event.y, SystemClock.uptimeMillis())) {
+            invalidate()
+        }
+        removeCallbacks(hideRingWhenIdle)
+        if (penRing.isShown) {
+            postDelayed(hideRingWhenIdle, PenRingTracker.DEFAULT_IDLE_MILLIS + 100L)
+        }
     }
 
     private fun handleTouch(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+            noteRing(event)
+        }
         invalidate()
         val target = touchTarget
         if (target == null || !textMode) {
@@ -204,5 +270,9 @@ class TextBoxOverlayView @JvmOverloads constructor(
         const val BACKGROUND_COLOR = 0xE6FFFFFF.toInt()
         const val BORDER_COLOR = 0x66000000
         const val MEASURE_HEIGHT_PX = 100000f
+        const val RING_RADIUS_DP = 12f
+        const val RING_FILL_COLOR = 0x12000000
+        const val RING_HALO_COLOR = 0xCCFFFFFF.toInt()
+        const val RING_EDGE_COLOR = 0xBF000000.toInt()
     }
 }
