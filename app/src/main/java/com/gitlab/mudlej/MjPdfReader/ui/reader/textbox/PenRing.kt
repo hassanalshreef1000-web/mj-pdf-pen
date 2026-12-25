@@ -19,7 +19,10 @@ enum class PointerKind { FINGER, PEN }
  * tested without Android: 1 finger, 2 stylus, 3 mouse, 4 eraser.
  */
 fun pointerKind(toolType: Int): PointerKind =
-    if (toolType == TOOL_TYPE_STYLUS || toolType == TOOL_TYPE_ERASER || toolType == TOOL_TYPE_MOUSE) {
+    if (toolType == PenRingTracker.TOOL_TYPE_STYLUS ||
+        toolType == PenRingTracker.TOOL_TYPE_ERASER ||
+        toolType == PenRingTracker.TOOL_TYPE_MOUSE
+    ) {
         PointerKind.PEN
     } else {
         PointerKind.FINGER
