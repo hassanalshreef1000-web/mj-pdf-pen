@@ -49,6 +49,7 @@ LOCAL_SRC_FILES :=  $(LOCAL_PATH)/src/jni_shared.cpp \
                     $(LOCAL_PATH)/src/jni_render.cpp \
                     $(LOCAL_PATH)/src/jni_highlights.cpp \
                     $(LOCAL_PATH)/src/jni_notes.cpp \
+                    $(LOCAL_PATH)/src/jni_ink.cpp \
                     $(LOCAL_PATH)/src/jni_form_fields.cpp \
                     $(LOCAL_PATH)/src/jni_image_regions.cpp \
                     $(LOCAL_PATH)/src/jni_text.cpp \

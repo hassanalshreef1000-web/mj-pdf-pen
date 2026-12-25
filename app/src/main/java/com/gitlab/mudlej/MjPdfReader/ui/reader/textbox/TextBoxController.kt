@@ -45,6 +45,9 @@ class TextBoxController(
         refresh()
     }
 
+    /** The page's gestures reach the boxes through here, after the pen's turn. */
+    fun onPageTouch(event: android.view.MotionEvent): Boolean = overlay.onPageTouch(event)
+
     /** Reloads the boxes when the reader has moved to another document. */
     fun refresh() {
         val current = uri()?.toString() ?: return

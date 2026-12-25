@@ -214,6 +214,9 @@ public class PdfiumCore {
 
     private native boolean nativePageMayHoldListedAnnotations(long docPtr, int pageIndex);
 
+    private native boolean nativeCreateInkAnnotation(long pagePtr, float[] points, float borderWidth,
+            int r, int g, int b, String groupKey);
+
     private native boolean nativeCreateNoteAnnotation(long pagePtr, float[] rect, int r, int g, int b,
                                                       String contents, String groupKey, String creationDate);
 
@@ -1408,6 +1411,28 @@ public class PdfiumCore {
                 return true;
             }
             return nativePageMayHoldListedAnnotations(doc.mNativeDocPtr, pageIndex);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * MJ PDF Pen: a freehand stroke as a real ink annotation, in PDF points.
+     *
+     * [points] is x0, y0, x1, y1 ... in the page's own space, so the stroke keeps
+     * its place through zoom, rotation and another reader on another device.
+     */
+    public boolean createInkAnnotation(PdfDocument doc, int pageIndex, float[] points, float borderWidth,
+                                       int color, String groupKey) {
+        lock.lock();
+        try {
+            Long nativePagePtr = doc.mNativePagesPtr.get(pageIndex);
+            if (nativePagePtr == null || points == null || points.length < 4) {
+                return false;
+            }
+            return nativeCreateInkAnnotation(nativePagePtr, points, borderWidth,
+                    Color.red(color), Color.green(color), Color.blue(color),
+                    groupKey == null ? "" : groupKey);
         } finally {
             lock.unlock();
         }

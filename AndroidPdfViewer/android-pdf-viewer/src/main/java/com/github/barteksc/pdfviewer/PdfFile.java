@@ -2131,6 +2131,16 @@ class PdfFile implements ViewportMath.Layout {
         }
     }
 
+    /** MJ PDF Pen: writes one freehand stroke into the page as an ink annotation. */
+    public boolean createInkAnnotation(int pageIndex, float[] points, float borderWidth, int color,
+                                       String groupKey) {
+        if (points == null || points.length < 4) {
+            return false;
+        }
+        return writeNote(pageIndex, docPage -> pdfiumCore.createInkAnnotation(pdfDocument, docPage, points,
+                borderWidth, color, groupKey));
+    }
+
     public boolean createNoteAnnotation(int pageIndex, RectF pdfRect, int color, String text,
                                         String groupKey, String creationDate) {
         if (pdfRect == null || pdfRect.width() <= 0) {

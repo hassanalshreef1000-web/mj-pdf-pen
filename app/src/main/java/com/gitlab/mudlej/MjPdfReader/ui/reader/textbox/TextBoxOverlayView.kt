@@ -11,6 +11,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.github.barteksc.pdfviewer.PDFView
+import com.gitlab.mudlej.MjPdfReader.ui.reader.pointer.PageGestureHandler
 
 /** What the overlay does with a touch that lands while text mode is on. */
 interface BoxTouchTarget {
@@ -43,7 +44,7 @@ interface BoxTouchTarget {
 class TextBoxOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-) : View(context, attrs) {
+) : View(context, attrs), PageGestureHandler {
 
     private var pdfView: PDFView? = null
     private var boxes: List<TextBox> = emptyList()
@@ -101,10 +102,9 @@ class TextBoxOverlayView @JvmOverloads constructor(
         this.touchTarget = target
         // Never pdfView.setOnTouchListener: that listener is the page's own drag,
         // pinch, fling and tap, and replacing it is what stopped the page
-        // scrolling. The observer is asked first and takes only the gestures that
-        // start on a box; the tap observer hears a tap that the page has already
-        // recognised as one.
-        pdfView.setGestureObserver { _, event -> handleTouch(event) }
+        // scrolling. The gesture observer is installed once by the reader, which
+        // asks the pen first and this overlay second; the tap observer hears a
+        // tap the page has already recognised as one.
         pdfView.setTapObserver { event -> touchTarget?.onPageTap(event.x, event.y) ?: false }
     }
 
@@ -230,7 +230,7 @@ class TextBoxOverlayView @JvmOverloads constructor(
         }
     }
 
-    private fun handleTouch(event: MotionEvent): Boolean {
+    override fun onPageTouch(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
             noteRing(event)
         }

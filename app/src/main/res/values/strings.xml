@@ -322,6 +322,9 @@
     <string name="add_text_box">Add text</string>
     <string name="text_mode_on">Text mode: tap the page to add text, tap a box to edit it, drag to move</string>
     <string name="text_mode_off">Text mode off</string>
+    <string name="pen_tool">Pen</string>
+    <string name="pen_on">Pen on: write on the page</string>
+    <string name="pen_off">Pen off</string>
     <string name="add_note">Add note</string>
     <string name="view_note">View note</string>
     <string name="note">Note</string>

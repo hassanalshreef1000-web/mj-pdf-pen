@@ -3938,6 +3938,30 @@ public class PDFView extends RelativeLayout {
                 doc.right + currentXOffset, doc.bottom + currentYOffset);
     }
 
+    /**
+     * MJ PDF Pen: puts one freehand stroke on the page, as an ink annotation.
+     *
+     * [points] is x0, y0, x1, y1 ... in PDF points on [pageIndex]; [borderWidth]
+     * is the line width in PDF points, which is what makes the line the same
+     * thickness on the page at any zoom.
+     */
+    public boolean addInkAnnotation(int pageIndex, float[] points, float borderWidth, int color) {
+        if (pdfFile == null || points == null || points.length < 4) {
+            return false;
+        }
+        try {
+            boolean created = pdfFile.createInkAnnotation(pageIndex, points, borderWidth, color,
+                    "mjpen-ink");
+            if (created) {
+                pageContentChanged(pageIndex);
+            }
+            return created;
+        } catch (Throwable throwable) {
+            Log.e(TAG, "addInkAnnotation: failed to add ink", throwable);
+            return false;
+        }
+    }
+
     public boolean addNote(int pageIndex, RectF pdfRect, int color, String text, String groupKey,
                            String creationDate) {
         if (pdfFile == null) {

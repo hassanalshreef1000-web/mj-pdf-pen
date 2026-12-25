@@ -26,6 +26,16 @@
             android:layout_marginHorizontal="@dimen/reader_desk_margin"
             android:background="?attr/colorSurface" />
 
+        <!-- MJ PDF Pen: the line under the pen tip while it is being drawn.
+             Below the text overlay, so the pen ring is drawn on top of it. -->
+        <com.gitlab.mudlej.MjPdfReader.ui.reader.ink.InkOverlayView
+            android:id="@+id/inkOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="@dimen/reader_desk_margin"
+            android:clickable="false"
+            android:focusable="false" />
+
         <!-- MJ PDF Pen: typed text drawn over the page. Same margins as the
              PDF view so the two share one coordinate space, and never
              clickable, so every gesture still belongs to the PDF view. -->
@@ -558,6 +568,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/penToolbarPenButton"
+                style="@style/Widget.App.Annotation.ActionButton"
+                android:contentDescription="@string/pen_tool"
+                app:icon="@drawable/ic_pen" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/penToolbarNoteButton"

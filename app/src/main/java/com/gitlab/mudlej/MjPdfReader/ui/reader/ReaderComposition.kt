@@ -43,6 +43,7 @@ import com.gitlab.mudlej.MjPdfReader.data.setDualPageStep
 import com.gitlab.mudlej.MjPdfReader.ui.about.AboutActivity
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ConfigurableActionResolver
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.ConfigurableAction
+import com.gitlab.mudlej.MjPdfReader.ui.reader.ink.InkController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.FullScreenButtonController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.actions.PageTextCopier
 import com.gitlab.mudlej.MjPdfReader.ui.homescreen.HomeScreenPin
@@ -326,6 +327,14 @@ class ReaderComposition(
         TextBoxController(activity, binding, textBoxStore, { doc.uri }, ::canEditDocument)
     }
 
+    /** MJ PDF Pen: ink on the page, written into the PDF itself. */
+    val inkController by lazy {
+        InkController(activity, binding, ::canEditDocument) {
+            annotationController.markDirty()
+            ui.updateDirtyUi()
+        }
+    }
+
     val inlineAnnotationActionController: InlineAnnotationActionController = InlineAnnotationActionController(
         activity,
         binding,
@@ -593,6 +602,7 @@ class ReaderComposition(
         inlineAnnotationActionController.configure { annotationSaveController.saveHighlights() }
         textBoxController.attach()
         wirePenToolbar()
+        wirePen()
         vm.onSaveComplete = { outcome ->
             if (!activity.isFinishing && !activity.isDestroyed) {
                 annotationSaveController.deliverSaveOutcome(outcome)
@@ -835,6 +845,24 @@ class ReaderComposition(
     private fun wirePenToolbar() {
         binding.penToolbarNoteButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.ADD_NOTE) }
         binding.penToolbarContentsButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.TABLE_OF_CONTENTS) }
+    }
+
+    /**
+     * MJ PDF Pen: the pen, and the order the page's gestures are offered in.
+     *
+     * The pen is asked first and takes only a stroke from the pen itself; the
+     * typed-text overlay is asked next; anything both decline reaches the PDF
+     * view's own drag and pinch, which is what keeps the page scrolling and
+     * pinching under a finger.
+     */
+    private fun wirePen() {
+        binding.pdfView.setGestureObserver { _, event ->
+            inkController.onPageTouch(event) || textBoxController.onPageTouch(event)
+        }
+        binding.penToolbarPenButton.setOnClickListener {
+            val on = inkController.togglePen()
+            Toast.makeText(activity, if (on) R.string.pen_on else R.string.pen_off, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun runPenToolbarAction(action: ConfigurableAction) {

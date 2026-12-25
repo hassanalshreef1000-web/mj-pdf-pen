@@ -22,6 +22,7 @@ only the repository and continue.
 | M2 - typed text on the page | **built, off the interface** (see Decisions) |
 | M3 - pen hover ring | **in** |
 | M4 - pen toolbar | **in** |
+| M5 - ink: pen, eraser, highlighter | **ink in, eraser and highlighter next** |
 
 ## Done
 
@@ -65,6 +66,30 @@ only the repository and continue.
    annotation-bar styles and the existing configurable actions, so it is the same
    app rather than a second control system.
 
+## Ink (M5)
+
+What the owner asked for, 25 Dec: "I wanted a free handwriting pen and eraser and
+have highlighter the same tool as in any pdf reader", and "Same tools as in adobe
+Acrobat". Ink first, then the eraser, then the highlighter, each with the ring
+over it.
+
+Done:
+
+- **The ink itself.** `jni_ink.cpp` creates a real `FPDF_ANNOT_INK` annotation:
+  the points go into the annotation's ink list, the width into its border, the
+  colour into its colour, and an appearance stream is written by us
+  (`buildInkAppearance`) rather than left to the renderer, so the line is on the
+  page whether or not that PDFium generates ink appearances. `PdfiumCore`,
+  `PdfFile` and `PDFView.addInkAnnotation` carry it up, and the page is
+  re-rendered after each stroke.
+- **The stroke surface.** `InkOverlayView` draws the line under the tip while it
+  is being drawn and nothing else; `InkController` turns the pen tool on and off,
+  captures a stroke in view space, converts each sample to PDF points on the page
+  it started on, and commits it on lift. `InkGeometry` holds the arithmetic and
+  is unit tested.
+- **The pen tool button** in the pen toolbar, with the ring drawn on top of the
+  stroke surface so the tip is never hidden under the line.
+
 ## Next, in order
 
 1. M2c: writing into the PDF. New JNI calls beside the note ones for
@@ -73,8 +98,14 @@ only the repository and continue.
    the native rebuild, which CI already does; the risk is that PDFium's generated
    FreeText appearance has to be checked on a real device before it is trusted.
 2. M2d: reach parity for Arabic, which stays on the app layer by design.
-3. Polish: the toolbar's text button does not show that text mode is on, and the
-   toolbar is visible with no document open.
+3. M5: the eraser (hit-test the strokes under the pen and remove one), then the
+   highlighter (a wide translucent stroke, best built on the existing highlight
+   annotation so the highlight list and colours keep working), then colour and
+   width in the toolbar.
+4. Ink is not yet in the app's annotation index or its undo history
+   (`AnnotationEdit` has no ink variant), and the pen tool does not switch itself
+   off when the reader changes page. Both are wanted; neither blocks drawing.
+5. Polish: the toolbar is visible with no document open.
 
 ## Files touched so far
 
@@ -156,6 +187,18 @@ only the repository and continue.
   tree, still reachable through Settings, Bottom Bar Actions, and its toolbar
   button is gone: it was never the point of the fork and it was in the way of the
   pen. Nothing was deleted; if it is ever wanted, it is one toolbar line.
+- **The ink appearance stream is written by hand.** PDFium will draw an ink
+  annotation from its ink list, but only if it feels like generating an
+  appearance; a stroke that vanished on some device would be worse than no ink at
+  all. `buildInkAppearance` writes the path, the width and the colour into the
+  annotation's normal appearance, so the line is there for any renderer.
+- **A stroke belongs to the page it starts on.** Points are clamped to that
+  page's box, so a stroke that runs off the edge stops at the edge instead of
+  landing on the next page. Page-crossing ink needs a stroke split at the page
+  boundary, which is a later job.
+- **The pen takes only the pen's gestures.** `InkController` returns false for a
+  finger even with the pen tool on, so scrolling and pinching keep working while
+  the pen is armed; the order is pen, then typed text, then the page.
 - **Never call `PDFView.setOnTouchListener`.** That listener is where the view's
   drag, pinch, fling and tap live (`DragPinchManager` installs itself in its
   constructor), so an overlay that set its own took the scrolling with it: this is
