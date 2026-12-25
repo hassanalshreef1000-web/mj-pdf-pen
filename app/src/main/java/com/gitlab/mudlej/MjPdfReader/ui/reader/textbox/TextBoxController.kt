@@ -2,20 +2,25 @@
 package com.gitlab.mudlej.MjPdfReader.ui.reader.textbox
 
 import android.app.Activity
+import android.graphics.PointF
+import android.graphics.RectF
 import android.net.Uri
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.Toast
 import com.gitlab.mudlej.MjPdfReader.R
 import com.gitlab.mudlej.MjPdfReader.databinding.ActivityMainBinding
-import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.NoteDialogRequest
-import com.gitlab.mudlej.MjPdfReader.ui.reader.annotation.showNoteDialog
 import java.util.UUID
+import kotlin.math.hypot
 
 /**
- * Places typed text on the page and keeps it for the document it was typed on.
+ * Places typed text on the page, keeps it for the document it was typed on, and
+ * edits it where it sits.
  *
- * This first slice types in a dialog and draws the box on the page as soon as it
- * is saved, which is the whole point: the words are there without reopening
- * anything. Editing in place, moving a box and writing the text into the PDF
- * itself come next; the model, the store and the overlay already support them.
+ * Text mode is armed by the reader's "Add text" action. While it is on, a tap on
+ * an empty part of a page starts a box there, a tap on a box edits it in place,
+ * a drag moves it and a drag on its corner resizes it. Outside text mode no
+ * gesture is taken from the PDF view, so reading and paging are untouched.
  */
 class TextBoxController(
     private val activity: Activity,
@@ -23,15 +28,22 @@ class TextBoxController(
     private val store: TextBoxStore,
     private val uri: () -> Uri?,
     private val canEditDocument: () -> Boolean,
-) {
+) : BoxTouchTarget {
+
     private var boxes: MutableList<TextBox> = mutableListOf()
     private var loadedFor: String? = null
+    private var textMode = false
+    private var drag: DragState? = null
+    private var tap: PointF? = null
+    private val editor = TextBoxEditor(activity)
 
     private val overlay get() = binding.textBoxOverlay
     private val pdfView get() = binding.pdfView
+    private val touchSlopPx: Float get() = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
+    private val handleRadiusPx: Float get() = HANDLE_RADIUS_DP * activity.resources.displayMetrics.density
 
     fun attach() {
-        overlay.attach(pdfView)
+        overlay.attach(pdfView, this)
         refresh()
     }
 
@@ -41,40 +53,213 @@ class TextBoxController(
         if (current == loadedFor) {
             return
         }
+        // Finish the box being edited before the document underneath changes,
+        // so its words are saved to the document they were typed on.
+        commitEditor()
         loadedFor = current
         boxes = store.load(uri()!!).toMutableList()
+        select(null)
         overlay.setBoxes(boxes)
     }
 
+    /** Arms or disarms text mode; the reader then taps the page to place text. */
     fun startAddTextBox() {
         if (!canEditDocument()) {
             return
         }
         refresh()
-        val page = pdfView.pageAtViewPoint(pdfView.width / 2f, pdfView.height / 2f)
+        textMode = !textMode
+        if (!textMode) {
+            commitEditor()
+            select(null)
+        }
+        overlay.setTextMode(textMode)
+        toast(if (textMode) R.string.text_mode_on else R.string.text_mode_off)
+    }
+
+    override fun onBoxDown(viewX: Float, viewY: Float): Boolean {
+        if (!textMode) {
+            return false
+        }
+        if (editor.isOpen) {
+            // A tap anywhere else finishes the box being edited.
+            editor.close(true)
+            return true
+        }
+        val hit = hitTestBox(viewRects(), viewX, viewY, handleRadiusPx)
+        if (hit == null) {
+            tap = PointF(viewX, viewY)
+            return true
+        }
+        val box = boxById(hit.id) ?: return true
+        val rect = viewRectOf(box) ?: return true
+        select(box.id)
+        drag = DragState(
+            origin = box,
+            resizing = hit.onResizeHandle,
+            startX = viewX,
+            startY = viewY,
+            pointsPerPx = TextBoxGestures.pointsPerViewPx(rect, box),
+            pageWidth = pageWidth(box.page),
+            pageHeight = pageHeight(box.page),
+        )
+        return true
+    }
+
+    override fun onBoxMove(viewX: Float, viewY: Float) {
+        val state = drag ?: return
+        val dx = viewX - state.startX
+        val dy = viewY - state.startY
+        if (!state.moved && hypot(dx, dy) > touchSlopPx) {
+            state.moved = true
+        }
+        if (!state.moved) {
+            return
+        }
+        val updated = if (state.resizing) {
+            TextBoxGestures.resized(state.origin, dx, dy, state.pointsPerPx, state.pageWidth, state.pageHeight)
+        } else {
+            TextBoxGestures.dragged(state.origin, dx, dy, state.pointsPerPx, state.pageWidth, state.pageHeight)
+        }
+        replace(updated)
+        overlay.setBoxes(boxes)
+    }
+
+    override fun onBoxUp(viewX: Float, viewY: Float) {
+        val state = drag
+        drag = null
+        if (state != null) {
+            if (state.moved) {
+                persist()
+            } else if (!state.resizing) {
+                openEditor(state.origin.id)
+            }
+            return
+        }
+        val pending = tap
+        tap = null
+        if (pending != null && hypot(viewX - pending.x, viewY - pending.y) <= touchSlopPx) {
+            placeAt(pending.x, pending.y)
+        }
+    }
+
+    override fun onBoxCancel() {
+        drag = null
+        tap = null
+    }
+
+    private fun placeAt(viewX: Float, viewY: Float) {
+        val page = pdfView.pageAtViewPoint(viewX, viewY)
         if (page < 0) {
             return
         }
-        val point = pdfView.pdfPointAtViewPoint(page, pdfView.width / 2f, pdfView.height / 2f) ?: return
+        val point = pdfView.pdfPointAtViewPoint(page, viewX, viewY) ?: return
         val size = pdfView.getPageSize(page) ?: return
-        showNoteDialog(
-            activity,
-            NoteDialogRequest(R.string.add_text_box, "", onSave = { text ->
-                if (text.isNotBlank()) {
-                    place(page, point.x, point.y, size.width, size.height, text)
-                }
-            }),
+        val box = TextBox.at(
+            id = UUID.randomUUID().toString(),
+            page = page,
+            pdfX = point.x,
+            pdfY = point.y,
+            pageWidth = size.width,
+            pageHeight = size.height,
+        )
+        boxes.add(box)
+        persist()
+        select(box.id)
+        openEditor(box.id)
+    }
+
+    private fun openEditor(id: String) {
+        val box = boxById(id) ?: return
+        val viewRect = viewRectOf(box) ?: return
+        val container = overlay.parent as? ViewGroup ?: return
+        val textSize = textSizePx(box.fontSize, viewRect.height(), box.height)
+        overlay.setEditing(id)
+        editor.open(
+            container = container,
+            left = (overlay.left + viewRect.left).toInt(),
+            top = (overlay.top + viewRect.top).toInt(),
+            width = viewRect.width().toInt(),
+            height = viewRect.height().toInt(),
+            text = box.text,
+            textSizePx = textSize,
+            color = box.color,
+            onTextChanged = { text -> replace(box.copy(text = text)) },
+            onCommit = { text -> commitText(id, text) },
         )
     }
 
-    private fun place(page: Int, pdfX: Float, pdfY: Float, pageWidth: Float, pageHeight: Float, text: String) {
-        boxes.add(TextBox.at(UUID.randomUUID().toString(), page, pdfX, pdfY, pageWidth, pageHeight, text))
+    private fun commitText(id: String, text: String) {
+        overlay.setEditing(null)
+        val box = boxById(id) ?: return
+        if (text.isBlank()) {
+            boxes.removeAll { it.id == id }
+            select(null)
+            persist()
+            return
+        }
+        val typed = box.withText(text)
+        val grown = TextBoxGestures.grownForLines(typed, overlay.lineCount(typed), pageHeight(box.page))
+        replace(grown)
         persist()
     }
 
+    private fun commitEditor() {
+        if (editor.isOpen) {
+            editor.close(true)
+        }
+    }
+
+    private fun boxById(id: String): TextBox? = boxes.firstOrNull { it.id == id }
+
+    private fun replace(box: TextBox) {
+        val index = boxes.indexOfFirst { it.id == box.id }
+        if (index >= 0) {
+            boxes[index] = box
+        }
+    }
+
+    private fun select(id: String?) {
+        overlay.setSelected(id)
+    }
+
+    private fun viewRectOf(box: TextBox): RectF? =
+        pdfView.pdfRectToViewRect(box.page, RectF(box.left, box.top, box.right, box.bottom))
+
+    private fun viewRects(): List<BoxViewRect> = boxes.mapNotNull { box ->
+        if (box.isEmpty) {
+            return@mapNotNull null
+        }
+        val rect = viewRectOf(box) ?: return@mapNotNull null
+        BoxViewRect(box.id, rect.left, rect.top, rect.right, rect.bottom)
+    }
+
+    private fun pageWidth(page: Int): Float = pdfView.getPageSize(page)?.width ?: 0f
+
+    private fun pageHeight(page: Int): Float = pdfView.getPageSize(page)?.height ?: 0f
+
     private fun persist() {
-        val current = uri() ?: return
+        val current = loadedFor?.let { Uri.parse(it) } ?: uri() ?: return
         store.save(current, boxes)
         overlay.setBoxes(boxes)
+    }
+
+    private fun toast(message: Int) {
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private class DragState(
+        val origin: TextBox,
+        val resizing: Boolean,
+        val startX: Float,
+        val startY: Float,
+        val pointsPerPx: Float,
+        val pageWidth: Float,
+        val pageHeight: Float,
+        var moved: Boolean = false,
+    )
+
+    private companion object {
+        const val HANDLE_RADIUS_DP = 18f
     }
 }

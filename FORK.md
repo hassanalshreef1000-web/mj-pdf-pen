@@ -19,7 +19,7 @@ only the repository and continue.
 | Milestone | State |
 | --- | --- |
 | M1 - untouched upstream builds in CI, APK installs | **done** |
-| M2 - live text layer (type on the page, see it while typing) | **first slice in** |
+| M2 - live text layer (type on the page, see it while typing) | **in-place editing in** |
 | M3 - pen hover ring | not started |
 | M4 - pen toolbar | not started |
 
@@ -47,20 +47,24 @@ only the repository and continue.
    the box where the page is centred; the words appear on the page immediately, no
    reopening. Unit tests cover the model, the clamping, the Latin/Arabic split, the
    store round trip and the line layout.
+5. **Text layer, in place.** The "Add text" action now arms text mode. In text
+   mode a tap on the page starts a box there and opens an `EditText` exactly over
+   it (`TextBoxEditor.kt`), so the words appear where the reader is looking; a tap
+   on a box edits it, a drag moves it, a drag on its bottom right corner resizes
+   it, and an emptied box is deleted. The arithmetic lives in
+   `TextBoxInteraction.kt` (hit testing, drag and resize in PDF points, growing a
+   box for its text) and is unit tested. Outside text mode no gesture is taken from
+   the PDF view.
 
 ## Next, in order
 
-1. M2b: editing in place. Replace the dialog with an `EditText` positioned over the
-   box (`pdfRectToViewRect` gives the rectangle), live-updating the box as the
-   reader types, and add tapping a box to edit it, dragging to move it and a size
-   handle.
-2. M2c: writing into the PDF. New JNI calls beside the note ones for
+1. M2c: writing into the PDF. New JNI calls beside the note ones for
    `FPDF_ANNOT_FREETEXT` (create, set text, rect, colour, font size), then a
    one-tap write-out for boxes whose text is representable (see Decisions). Needs
    the native rebuild, which CI already does; the risk is that PDFium's generated
    FreeText appearance has to be checked on a real device before it is trusted.
-3. M2d: reach parity for Arabic, which stays on the app layer by design.
-4. M3: the hover ring. 5. M4: the toolbar.
+2. M2d: reach parity for Arabic, which stays on the app layer by design.
+3. M3: the hover ring. 4. M4: the toolbar.
 
 ## Files touched so far
 
@@ -72,7 +76,8 @@ only the repository and continue.
 - `AndroidPdfViewer/android-pdf-viewer/src/main/java/com/github/barteksc/pdfviewer/PDFView.java`
   (the three mapping methods, the `setNoteText` re-render)
 - `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/textbox/` (new: TextBox,
-  TextBoxStore, TextBoxOverlayView, TextBoxLayout, TextBoxController)
+  TextBoxStore, TextBoxOverlayView, TextBoxLayout, TextBoxController,
+  TextBoxEditor, TextBoxInteraction)
 - `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/actions/ConfigurableAction.kt`
   and `ConfigurableActionResolver.kt` (the `ADD_TEXT_BOX` action and its handler)
 - `app/src/main/java/com/gitlab/mudlej/MjPdfReader/ui/reader/ReaderComposition.kt`
@@ -113,6 +118,16 @@ only the repository and continue.
   small, safe and already gives the thing that was missing: the words on the page
   the moment they are saved. In-place editing is the next step, with a device to
   check it on.
+- **Box gestures are behind text mode, not always on.** A tap on the page cannot
+  both turn a page and start a text box, so "Add text" arms text mode: only then
+  does the overlay take a gesture, and only gestures that start on a box or are
+  needed to place one. Outside it the PDF view behaves exactly as upstream. This is
+  also what keeps a stray pen touch during reading from moving a box.
+- **A commit keeps the box's bounds and only grows them.** The editor is placed
+  from the box's on-screen rectangle, but the text is written back against the PDF
+  rectangle the box already had, with the height grown for the lines the text
+  needs. Re-deriving the rectangle from the screen after the soft keyboard has
+  resized the window would move a box for reasons the reader did not ask for.
 - **Boxes are drawn by the app, not into the PDF, for now.** A page bitmap is
   re-rendered for reasons of its own and Android's text layout renders every script
   correctly, where a PDF FreeText annotation gets one Latin font. `TextBox.needsAppLayer`

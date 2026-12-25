@@ -7,13 +7,30 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import com.github.barteksc.pdfviewer.PDFView
 
+/** What the overlay does with a touch that lands while text mode is on. */
+interface BoxTouchTarget {
+    /** True when the touch belongs to a box and the overlay keeps the gesture. */
+    fun onBoxDown(viewX: Float, viewY: Float): Boolean
+
+    fun onBoxMove(viewX: Float, viewY: Float)
+
+    fun onBoxUp(viewX: Float, viewY: Float)
+
+    fun onBoxCancel()
+}
+
 /**
- * Draws the typed boxes over the pages. It never takes a touch: every gesture
- * belongs to the PDF view underneath, so paging, zooming and selection keep
- * working exactly as they do upstream.
+ * Draws the typed boxes over the pages, and hands the touches that belong to
+ * them to [BoxTouchTarget].
+ *
+ * Outside text mode it never takes a touch: every gesture belongs to the PDF
+ * view underneath, so paging, zooming and selection keep working exactly as
+ * they do upstream. Inside text mode it takes only the gestures that start on a
+ * box or are needed to place one.
  *
  * The boxes are drawn here rather than into the page because a page bitmap is
  * re-rendered for reasons of its own, and because Android's text layout renders
@@ -27,6 +44,12 @@ class TextBoxOverlayView @JvmOverloads constructor(
     private var pdfView: PDFView? = null
     private var boxes: List<TextBox> = emptyList()
     private var editingId: String? = null
+    private var selectedId: String? = null
+    private var textMode = false
+    private var touchTarget: BoxTouchTarget? = null
+    private var holdingGesture = false
+
+    private val density get() = resources.displayMetrics.density
 
     private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -34,7 +57,11 @@ class TextBoxOverlayView @JvmOverloads constructor(
     }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f * resources.displayMetrics.density
+        strokeWidth = 1.5f * density
+        color = BORDER_COLOR
+    }
+    private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
         color = BORDER_COLOR
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -42,14 +69,12 @@ class TextBoxOverlayView @JvmOverloads constructor(
     }
     private val rect = RectF()
 
-    fun attach(pdfView: PDFView) {
+    fun attach(pdfView: PDFView, target: BoxTouchTarget? = null) {
         this.pdfView = pdfView
-        // Redraw while a gesture moves the page. The listener returns false so
-        // the PDF view still handles the gesture itself.
-        pdfView.setOnTouchListener { _, _ ->
-            invalidate()
-            false
-        }
+        this.touchTarget = target
+        // The listener returns false outside text mode, so the PDF view still
+        // handles its own gestures exactly as upstream does.
+        pdfView.setOnTouchListener { _, event -> handleTouch(event) }
     }
 
     fun setBoxes(value: List<TextBox>) {
@@ -62,11 +87,44 @@ class TextBoxOverlayView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setSelected(id: String?) {
+        selectedId = id
+        invalidate()
+    }
+
+    fun setTextMode(on: Boolean) {
+        textMode = on
+        if (!on) {
+            holdingGesture = false
+        }
+        invalidate()
+    }
+
+    /** How many lines [box]'s text needs at the size it is drawn right now. */
+    fun lineCount(box: TextBox): Int {
+        val view = pdfView ?: return 0
+        val viewRect = view.pdfRectToViewRect(box.page, RectF(box.left, box.top, box.right, box.bottom))
+            ?: return 0
+        val size = textSizePx(box.fontSize, viewRect.height(), box.height)
+        if (size <= 0f) {
+            return 0
+        }
+        textPaint.textSize = size
+        val width = viewRect.width() - 2 * PADDING_DP * density
+        return layoutTextBox(
+            text = box.text,
+            widthPx = width,
+            heightPx = MEASURE_HEIGHT_PX,
+            textSizePx = size,
+            measure = { textPaint.measureText(it) },
+        ).size
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val view = pdfView ?: return
         for (box in boxes) {
-            if (box.isEmpty) {
+            if (box.isEmpty || box.id == editingId) {
                 continue
             }
             val viewRect = view.pdfRectToViewRect(
@@ -80,13 +138,15 @@ class TextBoxOverlayView @JvmOverloads constructor(
                 continue
             }
             canvas.drawRect(viewRect, background)
-            if (box.id == editingId) {
+            if (box.id == selectedId) {
                 canvas.drawRect(viewRect, border)
+                val size = HANDLE_DP * density
+                canvas.drawRect(viewRect.right - size, viewRect.bottom - size, viewRect.right, viewRect.bottom, handle)
             }
             textPaint.color = box.color
             textPaint.textSize = textSizePx(box.fontSize, viewRect.height(), box.height)
             rect.set(viewRect)
-            rect.inset(PADDING_DP * resources.displayMetrics.density, 0f)
+            rect.inset(PADDING_DP * density, 0f)
             val lines = layoutTextBox(
                 text = box.text,
                 widthPx = rect.width(),
@@ -100,9 +160,49 @@ class TextBoxOverlayView @JvmOverloads constructor(
         }
     }
 
+    private fun handleTouch(event: MotionEvent): Boolean {
+        invalidate()
+        val target = touchTarget
+        if (target == null || !textMode) {
+            holdingGesture = false
+            return false
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (target.onBoxDown(event.x, event.y)) {
+                    holdingGesture = true
+                    return true
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (holdingGesture) {
+                    target.onBoxMove(event.x, event.y)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (holdingGesture) {
+                    holdingGesture = false
+                    target.onBoxUp(event.x, event.y)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (holdingGesture) {
+                    holdingGesture = false
+                    target.onBoxCancel()
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private companion object {
         const val PADDING_DP = 3f
+        const val HANDLE_DP = 12f
         const val BACKGROUND_COLOR = 0xE6FFFFFF.toInt()
         const val BORDER_COLOR = 0x66000000
+        const val MEASURE_HEIGHT_PX = 100000f
     }
 }
