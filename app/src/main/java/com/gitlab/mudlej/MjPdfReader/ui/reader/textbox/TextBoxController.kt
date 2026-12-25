@@ -99,7 +99,7 @@ class TextBoxController(
             resizing = hit.onResizeHandle,
             startX = viewX,
             startY = viewY,
-            pointsPerPx = TextBoxGestures.pointsPerViewPx(rect, box),
+            pointsPerPx = TextBoxGestures.pointsPerViewPx(BoxViewRect(box.id, rect.left, rect.top, rect.right, rect.bottom), box),
             pageWidth = pageWidth(box.page),
             pageHeight = pageHeight(box.page),
         )

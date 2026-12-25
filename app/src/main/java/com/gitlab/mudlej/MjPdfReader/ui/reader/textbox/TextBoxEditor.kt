@@ -24,12 +24,12 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
  */
 class TextBoxEditor(private val activity: Activity) {
 
-    private var field: EditText? = null
+    private var input: EditText? = null
     private var container: ViewGroup? = null
     private var onCommit: ((String) -> Unit)? = null
     private var closing = false
 
-    val isOpen: Boolean get() = field != null
+    val isOpen: Boolean get() = input != null
 
     fun open(
         container: ViewGroup,
@@ -83,7 +83,7 @@ class TextBoxEditor(private val activity: Activity) {
         val params = CoordinatorLayout.LayoutParams(width.coerceAtLeast(1), height.coerceAtLeast(1))
         params.setMargins(left, top, 0, 0)
         container.addView(view, params)
-        field = view
+        input = view
         this.container = container
         this.onCommit = onCommit
         view.requestFocus()
@@ -92,14 +92,14 @@ class TextBoxEditor(private val activity: Activity) {
 
     /** Removes the field, telling the box what was typed when [commit] is true. */
     fun close(commit: Boolean) {
-        val view = field ?: return
+        val view = input ?: return
         if (closing) {
             return
         }
         closing = true
         val text = view.text?.toString().orEmpty()
         val callback = onCommit
-        field = null
+        input = null
         onCommit = null
         keyboard()?.hideSoftInputFromWindow(view.windowToken, 0)
         container?.removeView(view)
