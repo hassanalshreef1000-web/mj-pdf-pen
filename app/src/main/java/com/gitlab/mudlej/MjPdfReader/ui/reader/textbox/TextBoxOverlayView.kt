@@ -17,6 +17,9 @@ interface BoxTouchTarget {
     /** True when the touch belongs to a box and the overlay keeps the gesture. */
     fun onBoxDown(viewX: Float, viewY: Float): Boolean
 
+    /** A tap the page has recognised; true when it was the typed text's. */
+    fun onPageTap(viewX: Float, viewY: Float): Boolean
+
     fun onBoxMove(viewX: Float, viewY: Float)
 
     fun onBoxUp(viewX: Float, viewY: Float)
@@ -96,9 +99,13 @@ class TextBoxOverlayView @JvmOverloads constructor(
     fun attach(pdfView: PDFView, target: BoxTouchTarget? = null) {
         this.pdfView = pdfView
         this.touchTarget = target
-        // The listener returns false outside text mode, so the PDF view still
-        // handles its own gestures exactly as upstream does.
-        pdfView.setOnTouchListener { _, event -> handleTouch(event) }
+        // Never pdfView.setOnTouchListener: that listener is the page's own drag,
+        // pinch, fling and tap, and replacing it is what stopped the page
+        // scrolling. The observer is asked first and takes only the gestures that
+        // start on a box; the tap observer hears a tap that the page has already
+        // recognised as one.
+        pdfView.setGestureObserver { _, event -> handleTouch(event) }
+        pdfView.setTapObserver { event -> touchTarget?.onPageTap(event.x, event.y) ?: false }
     }
 
     fun setBoxes(value: List<TextBox>) {

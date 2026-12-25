@@ -19,7 +19,7 @@ only the repository and continue.
 | Milestone | State |
 | --- | --- |
 | M1 - untouched upstream builds in CI, APK installs | **done** |
-| M2 - live text layer (type on the page, see it while typing) | **in-place editing in** |
+| M2 - typed text on the page | **built, off the interface** (see Decisions) |
 | M3 - pen hover ring | **in** |
 | M4 - pen toolbar | **in** |
 
@@ -150,6 +150,20 @@ only the repository and continue.
   clickable, which would steal the page's touches.
 - **The ring is 12dp and does not scale with zoom**, matching the eraser ring in
   Openote, so the pen looks the same size on a page zoomed to 300%.
+- **Typed text is built but no longer offered.** The owner, 25 Dec: "I wanted a
+  free handwriting pen and eraser and have highlighter the same tool as in any pdf
+  reader", and "Same tools as in adobe Acrobat". So the text layer stays in the
+  tree, still reachable through Settings, Bottom Bar Actions, and its toolbar
+  button is gone: it was never the point of the fork and it was in the way of the
+  pen. Nothing was deleted; if it is ever wanted, it is one toolbar line.
+- **Never call `PDFView.setOnTouchListener`.** That listener is where the view's
+  drag, pinch, fling and tap live (`DragPinchManager` installs itself in its
+  constructor), so an overlay that set its own took the scrolling with it: this is
+  exactly the "it doesn't scroll" defect of 25 Dec, present since the text layer's
+  first build. Anything drawn over the page sets `setGestureObserver` and
+  `setTapObserver` instead, and takes only gestures that start on something of its
+  own. `takesGesture` in `TextBoxInteraction.kt` is the rule, and
+  `TextBoxGestureOwnershipTest` pins it.
 - **A commit keeps the box's bounds and only grows them.** The editor is placed
   from the box's on-screen rectangle, but the text is written back against the PDF
   rectangle the box already had, with the height grown for the lines the text

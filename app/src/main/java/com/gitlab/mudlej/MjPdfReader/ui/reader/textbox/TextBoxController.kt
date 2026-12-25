@@ -2,7 +2,6 @@
 package com.gitlab.mudlej.MjPdfReader.ui.reader.textbox
 
 import android.app.Activity
-import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
 import android.view.ViewConfiguration
@@ -34,7 +33,6 @@ class TextBoxController(
     private var loadedFor: String? = null
     private var textMode = false
     private var drag: DragState? = null
-    private var tap: PointF? = null
     private val editor = TextBoxEditor(activity)
 
     private val overlay get() = binding.textBoxOverlay
@@ -78,25 +76,21 @@ class TextBoxController(
     }
 
     override fun onBoxDown(viewX: Float, viewY: Float): Boolean {
-        if (!textMode) {
+        if (editor.isOpen) {
+            // The gesture is the page's; the tap that ends it is handled below.
             return false
         }
-        if (editor.isOpen) {
-            // A tap anywhere else finishes the box being edited.
-            editor.close(true)
-            return true
-        }
         val hit = hitTestBox(viewRects(), viewX, viewY, handleRadiusPx)
-        if (hit == null) {
-            tap = PointF(viewX, viewY)
-            return true
+        if (!takesGesture(textMode, hit != null)) {
+            return false
         }
-        val box = boxById(hit.id) ?: return true
-        val rect = viewRectOf(box) ?: return true
+        val found = hit ?: return false
+        val box = boxById(found.id) ?: return false
+        val rect = viewRectOf(box) ?: return false
         select(box.id)
         drag = DragState(
             origin = box,
-            resizing = hit.onResizeHandle,
+            resizing = found.onResizeHandle,
             startX = viewX,
             startY = viewY,
             pointsPerPx = TextBoxGestures.pointsPerViewPx(BoxViewRect(box.id, rect.left, rect.top, rect.right, rect.bottom), box),
@@ -128,24 +122,41 @@ class TextBoxController(
     override fun onBoxUp(viewX: Float, viewY: Float) {
         val state = drag
         drag = null
-        if (state != null) {
-            if (state.moved) {
-                persist()
-            } else if (!state.resizing) {
-                openEditor(state.origin.id)
-            }
+        if (state == null) {
             return
         }
-        val pending = tap
-        tap = null
-        if (pending != null && hypot(viewX - pending.x, viewY - pending.y) <= touchSlopPx) {
-            placeAt(pending.x, pending.y)
+        if (state.moved) {
+            persist()
+        } else if (!state.resizing) {
+            openEditor(state.origin.id)
         }
     }
 
     override fun onBoxCancel() {
         drag = null
-        tap = null
+    }
+
+    /**
+     * A tap the page has already recognised as a tap, so it can never be a
+     * scroll: place a box here, or edit the one that was tapped. Outside text
+     * mode the tap is the page's and this returns false.
+     */
+    override fun onPageTap(viewX: Float, viewY: Float): Boolean {
+        if (!textMode) {
+            return false
+        }
+        if (editor.isOpen) {
+            editor.close(true)
+            return true
+        }
+        val hit = hitTestBox(viewRects(), viewX, viewY, handleRadiusPx)
+        if (hit != null) {
+            select(hit.id)
+            openEditor(hit.id)
+            return true
+        }
+        placeAt(viewX, viewY)
+        return true
     }
 
     private fun placeAt(viewX: Float, viewY: Float) {

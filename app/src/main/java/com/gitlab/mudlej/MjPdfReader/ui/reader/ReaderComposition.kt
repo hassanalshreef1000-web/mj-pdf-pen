@@ -833,7 +833,6 @@ class ReaderComposition(
 
     /** MJ PDF Pen: the pen toolbar, wired to the same actions the menus use. */
     private fun wirePenToolbar() {
-        binding.penToolbarTextButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.ADD_TEXT_BOX) }
         binding.penToolbarNoteButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.ADD_NOTE) }
         binding.penToolbarContentsButton.setOnClickListener { runPenToolbarAction(ConfigurableAction.TABLE_OF_CONTENTS) }
     }

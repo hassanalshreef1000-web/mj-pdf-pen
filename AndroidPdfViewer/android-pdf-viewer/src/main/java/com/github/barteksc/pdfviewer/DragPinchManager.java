@@ -85,6 +85,13 @@ class DragPinchManager implements GestureDetector.OnGestureListener, GestureDete
             return false;
         }
         if (state == ConsumedTapState.NONE) {
+            // MJ PDF Pen: a tap is the only way to place or edit typed text now
+            // that the overlay no longer takes the whole gesture.
+            if (pdfView.callbacks.callTapObserver(e)) {
+                completeSingleTapConfirmation();
+                return true;
+            }
+
             TextSelectionManager textSelectionManager = pdfView.getTextSelectionManager();
             if (textSelectionManager != null && textSelectionManager.handleSingleTap(e.getX(), e.getY())) {
                 return true;
@@ -406,6 +413,13 @@ class DragPinchManager implements GestureDetector.OnGestureListener, GestureDete
     public boolean onTouch(View v, MotionEvent event) {
         if (!enabled) {
             return false;
+        }
+
+        // MJ PDF Pen: typed text gets the gesture first, and only when it starts
+        // on a box of its own. Everything else carries on into the drag, pinch
+        // and tap below, which is what makes the page scroll.
+        if (pdfView.callbacks.callGestureObserver(v, event)) {
+            return true;
         }
 
         if (isInteractionEvent(event)) {

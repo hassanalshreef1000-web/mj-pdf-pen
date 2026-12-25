@@ -3875,6 +3875,23 @@ public class PDFView extends RelativeLayout {
      * The counterpart of {@link #noteRectAtViewCenter}: notes place themselves by
      * this same math, but nothing exposed it for a point the caller chose.
      */
+    /**
+     * MJ PDF Pen: the overlay's hook into the page's own gestures.
+     *
+     * Never install a listener with {@link #setOnTouchListener}; that is where
+     * this view's drag, pinch, fling and tap live, and replacing it stops the page
+     * scrolling. Set an observer instead: it is asked first for each event and
+     * takes only the gestures it says are its own.
+     */
+    public void setGestureObserver(android.view.View.OnTouchListener observer) {
+        callbacks.setGestureObserver(observer);
+    }
+
+    /** MJ PDF Pen: told about a confirmed tap, before text selection and links. */
+    public void setTapObserver(OnTapListener observer) {
+        callbacks.setTapObserver(observer);
+    }
+
     public int pageAtViewPoint(float viewX, float viewY) {
         if (pdfFile == null) {
             return -1;

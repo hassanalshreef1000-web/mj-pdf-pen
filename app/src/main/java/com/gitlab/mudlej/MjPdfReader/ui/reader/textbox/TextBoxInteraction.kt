@@ -26,6 +26,15 @@ data class BoxViewRect(
         abs(x - right) <= radiusPx && abs(y - bottom) <= radiusPx
 }
 
+/**
+ * Whether a gesture that starts at a point belongs to the typed text.
+ *
+ * Only a gesture that starts on a box does. Anything else belongs to the page,
+ * whatever mode is on: a drag that starts on the paper is how a reader scrolls,
+ * and a takeover of every gesture is exactly what stopped the page scrolling.
+ */
+fun takesGesture(textMode: Boolean, onBox: Boolean): Boolean = textMode && onBox
+
 /** What the touch at a point hit: a box, and whether it landed on its handle. */
 data class BoxHit(val id: String, val onResizeHandle: Boolean)
 
